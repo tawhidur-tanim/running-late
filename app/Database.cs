@@ -33,8 +33,8 @@ public class Database(string connectionString)
         return (int)(await command.ExecuteScalarAsync())!;
     }
 
-    // the check and its other routes are saved together. gives null if this minute is already saved
-    public async Task<int?> SaveCheckAsync(int runId, CheckResult check)
+    // gives null if this minute is already saved
+    public async Task<int?> SaveCheckAsync(int runId, Check check)
     {
         await using var connection = await OpenAsync();
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
@@ -82,8 +82,7 @@ public class Database(string connectionString)
         return checkId;
     }
 
-    // the last check that knew which train I am getting
-    public async Task<CheckResult?> LastKnownAsync(int runId)
+    public async Task<Check?> LastKnownAsync(int runId)
     {
         await using var connection = await OpenAsync();
         await using var command = new SqlCommand("""
@@ -96,7 +95,7 @@ public class Database(string connectionString)
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             return null;
-        return new CheckResult(Utc(reader, 0), Outcome.Known)
+        return new Check(Utc(reader, 0), Outcome.Known)
         {
             TrainId = reader.GetString(1),
             OnBoard = reader.GetBoolean(2),
@@ -105,8 +104,7 @@ public class Database(string connectionString)
         };
     }
 
-    // newest first
-    public async Task<List<CheckResult>> RecentChecksAsync(int runId, int count)
+    public async Task<List<Check>> RecentChecksAsync(int runId, int count)
     {
         await using var connection = await OpenAsync();
         await using var command = new SqlCommand("""
@@ -119,12 +117,12 @@ public class Database(string connectionString)
         Add(command, "@count", SqlDbType.Int, count);
         await using var reader = await command.ExecuteReaderAsync();
 
-        var checks = new List<CheckResult>();
+        var checks = new List<Check>();
         while (await reader.ReadAsync())
         {
             var at = Utc(reader, 0);
             if (checks.Count == 0 || checks[^1].At != at)
-                checks.Add(new CheckResult(at, FromText(reader.GetString(1)))
+                checks.Add(new Check(at, FromText(reader.GetString(1)))
                 {
                     ArriveAt = reader.IsDBNull(2) ? null : Utc(reader, 2),
                     LateMinutes = reader.IsDBNull(3) ? null : reader.GetInt32(3)

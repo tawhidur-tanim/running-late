@@ -24,7 +24,7 @@ public class DelayRulesTests
     [Fact]
     public void No_usual_trains_uses_the_other_route()
     {
-        var checks = Three(at => new CheckResult(at, Outcome.NoTrains) { OtherRoutes = [new("Bus", Make.At("09:30"))] });
+        var checks = Three(at => new Check(at, Outcome.NoTrains) { OtherRoutes = [new("Bus", Make.At("09:30"))] });
         Assert.Equal("Bus", DelayRules.Decide(Make.Journey, checks, null)!.BestRoute);
     }
 
@@ -45,17 +45,17 @@ public class DelayRulesTests
         Assert.NotNull(DelayRules.Decide(Make.Journey, before, last));
         Assert.Null(DelayRules.Decide(Make.Journey, after, last));
 
-        static CheckResult Late(DateTime at) => new(at, Outcome.Known) { ArriveAt = Make.At("09:20") };
+        static Check Late(DateTime at) => new(at, Outcome.Known) { ArriveAt = Make.At("09:20") };
     }
 
     private static Decision? Decide(LastAsked? last, string arrive, params OtherRoute[] others) =>
-        DelayRules.Decide(Make.Journey, Three(at => new CheckResult(at, Outcome.Known)
+        DelayRules.Decide(Make.Journey, Three(at => new Check(at, Outcome.Known)
         {
             ArriveAt = Make.At(arrive),
             OtherRoutes = [.. others]
         }), last);
 
     // three checks a minute apart, newest first
-    private static List<CheckResult> Three(Func<DateTime, CheckResult> make, string start = "07:40") =>
+    private static List<Check> Three(Func<DateTime, Check> make, string start = "07:40") =>
         new[] { 2, 1, 0 }.Select(i => make(Make.At(start).AddMinutes(i))).ToList();
 }

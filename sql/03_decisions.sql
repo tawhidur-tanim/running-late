@@ -1,7 +1,6 @@
 -- run with: sqlcmd -S localhost -E -b -I -d running_late -i sql/03_decisions.sql
 -- safe to run again, it only creates what is missing
 
--- one row each time the program asks me something
 if object_id('dbo.decision') is null
     create table dbo.decision
     (

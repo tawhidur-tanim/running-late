@@ -32,7 +32,7 @@ public static class LiveRun
         var arrived = false;
         int saved = 0, failed = 0, missed = 0;
 
-        Console.WriteLine($"[LIVE] {journey.HomeStationName} to {journey.WorkStationName}, first check at {London.Clock(next)}");
+        Console.WriteLine($"LIVE. {journey.HomeStationName} to {journey.WorkStationName}, first check at {London.Clock(next)}");
         while (next <= end)
         {
             await WaitUntilAsync(next, stop);
@@ -50,8 +50,8 @@ public static class LiveRun
                 var raw = await tfl.CheckAsync(next, journey, stop);
                 raw.Save(folder);
                 // SQL Server may still be starting, so this tries again each minute
-                checker ??= new Checker(database, await database.StartRunAsync("LIVE", journey, day), "LIVE");
-                var check = await checker.ProcessAsync(raw);
+                checker ??= new Checker(database, await database.StartRunAsync("LIVE", journey, day));
+                var check = await checker.RunAsync(raw);
                 saved++;
 
                 // twice in a row, in case the train only dropped off the board for a moment
@@ -63,11 +63,11 @@ public static class LiveRun
             catch (Exception ex) when (!stop.IsCancellationRequested)
             {
                 failed++;
-                Console.Error.WriteLine($"[LIVE] {London.Clock(next)} check failed: {ex.Message}");
+                Console.Error.WriteLine($"{London.Clock(next)} check failed: {ex.Message}");
             }
             next = next.AddMinutes(1);
         }
-        Console.WriteLine($"[LIVE] Finished: {saved} saved, {failed} failed, {missed} missed.");
+        Console.WriteLine($"Finished: {saved} saved, {failed} failed, {missed} missed.");
     }
 
     private static DateTime NextMinute(DateTime now) => now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute)).AddMinutes(1);

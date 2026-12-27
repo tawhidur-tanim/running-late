@@ -24,7 +24,7 @@ Each live check is also saved to a file in `raw`, so a morning can be run again 
 dotnet run --project app -- replay raw/2027-01-12-0815-0900
 ```
 
-Every line says `LIVE`, `REPLAY` or `EDITED FOR TESTING`. The last one means a saved file was changed.
+Each run starts by saying `LIVE`, `REPLAY` or `EDITED FOR TESTING`. The last one means a saved file was changed.
 
 ## How it decides
 

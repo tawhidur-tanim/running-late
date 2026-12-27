@@ -2,7 +2,7 @@ namespace RunningLate;
 
 public enum Outcome { Known, Unknown, NoTrains, Arrived }
 
-public record CheckResult(DateTime At, Outcome Outcome)
+public record Check(DateTime At, Outcome Outcome)
 {
     public string? TrainId { get; init; }
     public bool OnBoard { get; init; }
@@ -14,14 +14,13 @@ public record CheckResult(DateTime At, Outcome Outcome)
     public List<OtherRoute> OtherRoutes { get; init; } = [];
 }
 
-// works out when I get to work on the usual line, from one check and the last known one
-public static class ArrivalEstimator
+public static class Estimator
 {
     // older than this and the feed has stopped, even if it still answers
     private static readonly TimeSpan TooOld = TimeSpan.FromMinutes(3);
 
-    private static readonly TimeSpan WaitForTrain = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan SeenRecently = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan Recent = TimeSpan.FromMinutes(5);
 
     // a train disappears from the feed around when it leaves, not exactly then
     private static readonly TimeSpan Leeway = TimeSpan.FromSeconds(90);
@@ -29,19 +28,19 @@ public static class ArrivalEstimator
     // closed, suspended, planned closure, not running, service closed
     private static readonly int[] NotRunning = [1, 2, 4, 16, 20];
 
-    public static CheckResult Estimate(RawCheck raw, CheckResult? last)
+    public static Check Estimate(RawCheck raw, Check? last)
     {
         var journey = raw.Journey;
         var status = TflParser.Status(raw.Status);
         var home = Usable(TflParser.Trains(raw.Home, journey.Line, journey.Direction), raw.At);
         var work = Usable(TflParser.Trains(raw.Work, journey.Line, journey.Direction), raw.At);
-        var result = new CheckResult(raw.At, Outcome.Unknown) { LineStatus = status?.Text };
+        var result = new Check(raw.At, Outcome.Unknown) { LineStatus = status?.Text };
 
         if (last is not null && HasLeft(last, home, raw.At))
         {
             // give it a few minutes to show up again before calling it cancelled
             var following = FollowTrain(result, raw, last, work);
-            if (following.Outcome != Outcome.Unknown || last.OnBoard || raw.At - last.BoardAt < WaitForTrain)
+            if (following.Outcome != Outcome.Unknown || last.OnBoard || raw.At - last.BoardAt < Patience)
                 return following;
         }
 
@@ -74,7 +73,7 @@ public static class ArrivalEstimator
 
     // true when my train is off the home board and it was due to go.
     // without a home board, go by what the last check said
-    private static bool HasLeft(CheckResult last, List<Train>? home, DateTime at)
+    private static bool HasLeft(Check last, List<Train>? home, DateTime at)
     {
         if (home is null)
             return last.OnBoard;
@@ -82,7 +81,7 @@ public static class ArrivalEstimator
     }
 
     // I'm on the train now, so only the board at the other end matters
-    private static CheckResult FollowTrain(CheckResult result, RawCheck raw, CheckResult last, List<Train>? work)
+    private static Check FollowTrain(Check result, RawCheck raw, Check last, List<Train>? work)
     {
         if (work is null)
             return result with { Note = Problem(raw.Work) };
@@ -94,12 +93,12 @@ public static class ArrivalEstimator
         // it only counts as arrived if it was still on the board a moment ago.
         // an empty board is more likely a fault than an arrival
         var due = last.ArriveAt!.Value.AddMinutes(-raw.Journey.WalkToWorkMinutes) <= raw.At + Leeway;
-        if (due && work.Count > 0 && raw.At - last.At < SeenRecently)
+        if (due && work.Count > 0 && raw.At - last.At < Recent)
             return result with { Outcome = Outcome.Arrived, Note = $"Train reached {raw.Journey.WorkStationName}" };
         return result with { Note = "Lost sight of my train" };
     }
 
-    private static CheckResult OnTrain(CheckResult result, Journey journey, string id, DateTime board, DateTime trainArrives)
+    private static Check OnTrain(Check result, Journey journey, string id, DateTime board, DateTime trainArrives)
     {
         var arrive = trainArrives.AddMinutes(journey.WalkToWorkMinutes);
         var late = arrive - journey.NeededAtWorkUtc(London.Day(result.At));

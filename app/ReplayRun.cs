@@ -14,16 +14,16 @@ public static class ReplayRun
         var journey = checks[0].Journey;
         var database = new Database(settings.Database);
         var runId = await database.StartRunAsync(label, journey, London.Day(checks[0].At));
-        var checker = new Checker(database, runId, label);
+        var checker = new Checker(database, runId);
 
-        Console.WriteLine($"[{label}] {journey.HomeStationName} to {journey.WorkStationName}, {checks.Count} saved checks");
+        Console.WriteLine($"{label}. {journey.HomeStationName} to {journey.WorkStationName}, {checks.Count} saved checks");
         var gaps = checks.Zip(checks.Skip(1)).Count(pair => pair.Second.At - pair.First.At > TimeSpan.FromSeconds(90));
         if (gaps > 0)
-            Console.WriteLine($"[{label}] {gaps} gap(s) where minutes are missing");
+            Console.WriteLine($"Gaps in the minutes: {gaps}");
         foreach (var raw in checks)
         {
             stop.ThrowIfCancellationRequested();
-            await checker.ProcessAsync(raw);
+            await checker.RunAsync(raw);
         }
     }
 

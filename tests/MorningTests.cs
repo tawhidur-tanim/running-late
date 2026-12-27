@@ -71,7 +71,7 @@ public class MorningTests(TestDatabase db) : IClassFixture<TestDatabase>
         var run = await StartAsync();
         var lost = Make.Check("07:42") with { Home = new RawAnswer(null, "TfL took too long") };
         await PlayAsync(run, "07:40", Late, Late);
-        Assert.Equal(Outcome.Unknown, (await NewChecker(run).ProcessAsync(lost)).Outcome);
+        Assert.Equal(Outcome.Unknown, (await NewChecker(run).RunAsync(lost)).Outcome);
         await PlayAsync(run, "07:43", Late, Late);
         Assert.Equal(0, await DecisionsAsync(run));
         await PlayAsync(run, "07:45", Late);
@@ -112,7 +112,7 @@ public class MorningTests(TestDatabase db) : IClassFixture<TestDatabase>
         for (var minute = 42; minute < 46; minute++)
         {
             var raw = Make.Check($"07:{minute}", Late);
-            await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => NewChecker(run).ProcessAsync(raw)));
+            await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => NewChecker(run).RunAsync(raw)));
         }
         Assert.Equal(1, await DecisionsAsync(run));
     }
@@ -120,16 +120,15 @@ public class MorningTests(TestDatabase db) : IClassFixture<TestDatabase>
     private Task<int> StartAsync() => db.Database.StartRunAsync("EDITED FOR TESTING", Make.Journey, Make.Day);
 
     // a new checker every time, so nothing can be remembered outside the database
-    private Checker NewChecker(int run) => new(db.Database, run, "EDITED FOR TESTING");
+    private Checker NewChecker(int run) => new(db.Database, run);
 
-    // one check a minute, each with one train
     private Task PlayAsync(int run, string start, params (string, string?, string?)[] minutes) =>
         PlayAsync(run, minutes.Select((train, i) => Make.Check(London.Clock(Make.At(start).AddMinutes(i)), train)));
 
     private async Task PlayAsync(int run, IEnumerable<RawCheck> checks)
     {
         foreach (var raw in checks)
-            await NewChecker(run).ProcessAsync(raw);
+            await NewChecker(run).RunAsync(raw);
     }
 
     private Task<int> DecisionsAsync(int run) => db.CountAsync("select count(*) from dbo.decision where run_id = @run_id", run);

@@ -9,7 +9,6 @@ public class TflClient(HttpClient http)
         MaxResponseContentBufferSize = 5_000_000
     };
 
-    // asks all four questions at once. a question that fails is recorded, it does not stop the others
     public async Task<RawCheck> CheckAsync(DateTime at, Journey journey, CancellationToken stop)
     {
         var ready = journey.AtStationUtc(London.Day(at));

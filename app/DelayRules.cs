@@ -7,15 +7,15 @@ public record Decision(DateTime? UsualArriveAt, DateTime BestArriveAt, string Be
 // this only looks at saved checks, so a restart changes nothing
 public static class DelayRules
 {
-    public const int ChecksInARow = 3;
+    public const int InARow = 3;
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
 
     // recent is the newest checks of this run, newest first
-    public static Decision? Decide(Journey journey, List<CheckResult> recent, LastAsked? last)
+    public static Decision? Decide(Journey journey, List<Check> recent, LastAsked? last)
     {
-        if (recent.Count < ChecksInARow)
+        if (recent.Count < InARow)
             return null;
-        var checks = recent.Take(ChecksInARow).ToList();
+        var checks = recent.Take(InARow).ToList();
 
         // a missed minute or an "i don't know" breaks the row
         for (var i = 1; i < checks.Count; i++)
@@ -36,7 +36,7 @@ public static class DelayRules
     }
 
     // the earliest way to get to work, or null when we don't know
-    private static OtherRoute? Best(Journey journey, CheckResult check)
+    private static OtherRoute? Best(Journey journey, Check check)
     {
         var other = check.OtherRoutes.MinBy(r => r.ArriveAtUtc);
         if (check.Outcome == Outcome.NoTrains)
@@ -48,15 +48,15 @@ public static class DelayRules
         return other is not null && other.ArriveAtUtc < usual.ArriveAtUtc ? other : usual;
     }
 
-    private static bool IsLate(Journey journey, CheckResult check) =>
+    private static bool IsLate(Journey journey, Check check) =>
         check.Outcome == Outcome.NoTrains || IsLate(journey, check, check.ArriveAt!.Value);
 
-    private static bool IsLate(Journey journey, CheckResult check, DateTime arrive) =>
+    private static bool IsLate(Journey journey, Check check, DateTime arrive) =>
         arrive - journey.NeededAtWorkUtc(London.Day(check.At)) > Limit;
 
     private static string UsualName(Journey journey) => $"usual train from {journey.HomeStationName}";
 
-    private static Decision Describe(Journey journey, CheckResult check, bool toldWork)
+    private static Decision Describe(Journey journey, Check check, bool toldWork)
     {
         var best = Best(journey, check)!;
         var clock = London.Clock(best.ArriveAtUtc);

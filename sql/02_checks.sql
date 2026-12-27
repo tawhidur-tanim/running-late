@@ -42,7 +42,6 @@ if object_id('dbo.journey_check') is null
     );
 go
 
--- the other routes journey planner offered at each check
 if object_id('dbo.other_route') is null
     create table dbo.other_route
     (
