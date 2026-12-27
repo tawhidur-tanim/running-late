@@ -16,7 +16,8 @@ public record RawCheck(
     RawAnswer Work,
     RawAnswer Status,
     RawAnswer OtherRoutes,
-    string Hash = "")
+    string Hash = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RawAnswer? Change = null)
 {
     public RawCheck WithHash() => this with { Hash = MakeHash() };
 
@@ -72,7 +73,8 @@ public record RawCheck(
             }
 
             if (check is null || check.Journey is null || check.Home is null || check.Work is null
-                || check.Status is null || check.OtherRoutes is null)
+                || check.Status is null || check.OtherRoutes is null
+                || (check.Journey.Change is not null && check.Change is null))
                 throw new InvalidDataException($"{path} is not a saved check.");
             check.Journey.Validate();
             checks.Add(check with { At = check.At.ToUniversalTime() });

@@ -101,6 +101,9 @@ public class Morning(Settings settings, Database database)
         var walks = $"{journey.WalkToStationMinutes}-{journey.WalkToWorkMinutes}";
         var stations = $"{journey.HomeStation}-{journey.WorkStation}";
 
+        if (journey.Change is not null)
+            stations += $"-by-{journey.Change.Station}";
+
         return $"{day:yyyy-MM-dd}-{stations}-{times}-walk-{walks}";
     }
 

@@ -17,7 +17,7 @@ public class ParserTests
     {
         var answer = new RawAnswer(body, null);
         Assert.Null(TflParser.Trains(answer, "elizabeth", "outbound"));
-        Assert.Null(TflParser.OtherRoutes(answer));
+        Assert.Null(TflParser.OtherRoutes(answer, Make.Journey));
         Assert.Null(TflParser.Status(answer));
     }
 
@@ -36,6 +36,6 @@ public class ParserTests
     public void Journey_planner_times_are_read_as_london_time()
     {
         var answer = new RawAnswer("""{"journeys":[{"arrivalDateTime":"2027-07-01T09:00:00","legs":[{"instruction":{"summary":"DLR"}}]}]}""", null);
-        Assert.Equal(new DateTime(2027, 7, 1, 8, 0, 0), TflParser.OtherRoutes(answer)![0].ArriveAtUtc);
+        Assert.Equal(new DateTime(2027, 7, 1, 8, 0, 0), TflParser.OtherRoutes(answer, Make.Journey)![0].ArriveAtUtc);
     }
 }

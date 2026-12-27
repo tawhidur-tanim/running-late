@@ -13,6 +13,7 @@ sqlcmd -S localhost -E -b -i sql/01_database.sql
 sqlcmd -S localhost -E -b -I -d running_late -i sql/02_checks.sql
 sqlcmd -S localhost -E -b -I -d running_late -i sql/03_decisions.sql
 sqlcmd -S localhost -E -b -I -d running_late -i sql/04_emails.sql
+sqlcmd -S localhost -E -b -I -d running_late -i sql/05_change.sql
 copy settings.example.json settings.json
 dotnet run --project app -- check
 ```
@@ -47,6 +48,24 @@ A train has the same number at both stations, so the arrival time is TfL's own l
 If the line is closed and TfL has no other route, there is no arrival time to give, so there is no email.
 
 It assumes I left home on time and took the usual train. If another route is quicker, it says so, but it can't follow me there. TfL's planner showed live delays for the Tube and National Rail when I checked, but I haven't seen it do that for buses or the DLR.
+
+## A journey with one change
+
+Add the change to the journey in the settings:
+
+```json
+"change": {
+  "station": "940GZZLULNB",
+  "stationName": "London Bridge",
+  "line": "northern",
+  "direction": "northbound",
+  "minutes": 4
+}
+```
+
+The direction can be TfL's `inbound` or `outbound`, or the one on the platform signs, like `northbound`. If the journey ends at the last stop of the line, use `inbound` or `outbound`, because the platform there is named for the way back.
+
+It needs live times for both trains. TfL often shows the first train at the change station only 20 to 30 minutes ahead, and until then this says it doesn't know.
 
 ## Tests
 

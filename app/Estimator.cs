@@ -7,8 +7,17 @@ public record Check(DateTime At, Outcome Outcome)
     public string? TrainId { get; init; }
     public bool OnBoard { get; init; }
     public DateTime? BoardAt { get; init; }
-    public DateTime? ArriveAt { get; init; }   // at work, including the walk
-    public int? LateMinutes { get; init; }     // against the time needed at work, below zero is early
+
+    // at work, including the walk
+    public DateTime? ArriveAt { get; init; }
+
+    // only for a journey with a change
+    public DateTime? ChangeAt { get; init; }
+    public string? SecondTrainId { get; init; }
+    public DateTime? SecondBoardAt { get; init; }
+
+    // below zero is early
+    public int? LateMinutes { get; init; }
     public string? LineStatus { get; init; }
     public string? Note { get; init; }
     public List<OtherRoute> OtherRoutes { get; init; } = [];
@@ -40,14 +49,22 @@ public static class Estimator
     private static readonly TimeSpan Leeway = TimeSpan.FromSeconds(90);
 
     // closed, suspended, planned closure, not running, service closed
-    private static readonly int[] NotRunning = [1, 2, 4, 16, 20];
+    public static readonly int[] NotRunning = [1, 2, 4, 16, 20];
 
     public static Check Estimate(RawCheck raw, Check? last)
     {
+        if (raw.Journey.Change is not null)
+            return ChangeEstimator.Estimate(raw, last);
+
         var journey = raw.Journey;
         var status = TflParser.Status(raw.Status);
-        var home = Usable(TflParser.Trains(raw.Home, journey.Line, journey.Direction), raw.At);
-        var work = Usable(TflParser.Trains(raw.Work, journey.Line, journey.Direction), raw.At);
+
+        var home = TflParser.Trains(raw.Home, journey.Line, journey.Direction);
+        home = Usable(home, raw.At);
+
+        var work = TflParser.Trains(raw.Work, journey.Line, journey.Direction);
+        work = Usable(work, raw.At);
+
         var result = new Check(raw.At, Outcome.Unknown) { LineStatus = status?.Text };
 
         if (last is not null && HasLeft(last, home, raw.At))
@@ -58,15 +75,9 @@ public static class Estimator
                 return following;
         }
 
-        var others = TflParser.OtherRoutes(raw.OtherRoutes);
+        var others = OtherRoutes(raw);
         var noOthers = others is null ? ", other routes not available" : "";
-        result = result with
-        {
-            OtherRoutes = (others ?? [])
-                .Select(r => r with { ArriveAtUtc = r.ArriveAtUtc.AddMinutes(journey.WalkToWorkMinutes) })
-                .OrderBy(r => r.ArriveAtUtc)
-                .ToList()
-        };
+        result = result with { OtherRoutes = others ?? [] };
 
         if (home is null || work is null)
             return result with { Note = Problem(home is null ? raw.Home : raw.Work) };
@@ -81,7 +92,11 @@ public static class Estimator
             })
             .Where(t => t.Arrive > t.Board)
             .ToList();
-        var next = trains.Where(t => t.Board >= journey.AtStationUtc(London.Day(raw.At))).MinBy(t => t.Arrive);
+
+        var atStation = journey.AtStationUtc(London.Day(raw.At));
+        var next = trains
+            .Where(t => t.Board >= atStation)
+            .MinBy(t => t.Arrive);
 
         if (next is not null)
         {
@@ -91,6 +106,7 @@ public static class Estimator
 
         if (trains.Count == 0 && status is not null && NotRunning.Contains(status.Severity))
             return result with { Outcome = Outcome.NoTrains, Note = $"No trains: {status.Text}{noOthers}" };
+
         return result with { Note = $"No train found that reaches {journey.WorkStationName}" };
     }
 
@@ -100,6 +116,7 @@ public static class Estimator
     {
         if (home is null)
             return last.OnBoard;
+
         return home.All(t => t.Id != last.TrainId) && last.BoardAt <= at + Leeway;
     }
 
@@ -121,10 +138,21 @@ public static class Estimator
         var due = last.ArriveAt!.Value.AddMinutes(-raw.Journey.WalkToWorkMinutes) <= raw.At + Leeway;
         if (due && work.Count > 0 && raw.At - last.At < Recent)
             return result with { Outcome = Outcome.Arrived, Note = $"Train reached {raw.Journey.WorkStationName}" };
+
         return result with { Note = "Lost sight of my train" };
     }
 
-    private static Check OnTrain(Check result, Journey journey, string id, DateTime board, DateTime trainArrives)
+    public static List<OtherRoute>? OtherRoutes(RawCheck raw)
+    {
+        var walk = raw.Journey.WalkToWorkMinutes;
+
+        return TflParser.OtherRoutes(raw.OtherRoutes, raw.Journey)?
+            .Select(r => r with { ArriveAtUtc = r.ArriveAtUtc.AddMinutes(walk) })
+            .OrderBy(r => r.ArriveAtUtc)
+            .ToList();
+    }
+
+    public static Check OnTrain(Check result, Journey journey, string id, DateTime board, DateTime trainArrives)
     {
         var arrive = trainArrives.AddMinutes(journey.WalkToWorkMinutes);
         var late = arrive - journey.NeededAtWorkUtc(London.Day(result.At));
@@ -138,9 +166,15 @@ public static class Estimator
         };
     }
 
-    private static List<Train>? Usable(List<Train>? trains, DateTime at) =>
-        trains is { Count: > 0 } && at - trains.Max(t => t.SentUtc) > TooOld ? null : trains;
+    public static List<Train>? Usable(List<Train>? trains, DateTime at)
+    {
+        if (trains is null || trains.Count == 0)
+            return trains;
 
-    private static string Problem(RawAnswer answer) =>
+        var newest = trains.Max(t => t.SentUtc);
+        return at - newest > TooOld ? null : trains;
+    }
+
+    public static string Problem(RawAnswer answer) =>
         $"No usable train times: {answer.Error ?? "TfL's answer was out of date or not readable"}";
 }

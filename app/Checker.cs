@@ -5,8 +5,8 @@ public class Checker(Database database, int runId, Email email, Meetings? meetin
 {
     public async Task<Check> RunAsync(RawCheck raw)
     {
-        var lastKnown = await database.LastKnownAsync(runId);
-        var check = Estimator.Estimate(raw, lastKnown);
+        var lastSeen = await database.LastSeenAsync(runId);
+        var check = Estimator.Estimate(raw, lastSeen);
 
         var checkId = await database.SaveCheckAsync(runId, check);
         if (checkId is null)

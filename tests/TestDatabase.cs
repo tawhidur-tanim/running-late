@@ -15,7 +15,7 @@ public class TestDatabase : IAsyncLifetime
         // twice, because the scripts should be safe to run again
         for (var i = 0; i < 2; i++)
         {
-            foreach (var script in new[] { "02_checks.sql", "03_decisions.sql", "04_emails.sql" })
+            foreach (var script in new[] { "02_checks.sql", "03_decisions.sql", "04_emails.sql", "05_change.sql" })
                 await RunScriptAsync(script);
         }
     }

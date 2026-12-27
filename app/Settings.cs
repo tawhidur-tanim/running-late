@@ -4,6 +4,9 @@ using System.Text.RegularExpressions;
 
 namespace RunningLate;
 
+// where I change to a second train, and how long I need for it
+public record Change(string Station, string StationName, string Line, string Direction, int Minutes);
+
 public record Journey(
     string HomeStation,
     string HomeStationName,
@@ -15,13 +18,24 @@ public record Journey(
     TimeOnly LeaveHome,
     int WalkToStationMinutes,
     int WalkToWorkMinutes,
-    TimeOnly NeededAtWork)
+    TimeOnly NeededAtWork,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Change? Change = null)
 {
     // tells two journeys on the same day apart
     [JsonIgnore]
-    public string Key =>
-        $"{HomeStation} to {WorkStation}, leave {LeaveHome:HH\\:mm}, " +
-        $"walk {WalkToStationMinutes} and {WalkToWorkMinutes}, for {NeededAtWork:HH\\:mm}";
+    public string Key
+    {
+        get
+        {
+            var key = $"{HomeStation} to {WorkStation}, leave {LeaveHome:HH\\:mm}, " +
+                $"walk {WalkToStationMinutes} and {WalkToWorkMinutes}, for {NeededAtWork:HH\\:mm}";
+
+            if (Change is not null)
+                key += $", change at {Change.Station} in {Change.Minutes}";
+
+            return key;
+        }
+    }
 
     public DateTime LeaveHomeUtc(DateOnly day) => London.ToUtc(day.ToDateTime(LeaveHome));
     public DateTime AtStationUtc(DateOnly day) => LeaveHomeUtc(day).AddMinutes(WalkToStationMinutes);
@@ -30,7 +44,11 @@ public record Journey(
     public void Validate()
     {
         // these go into web addresses, so only allow what TfL ids really use
-        foreach (var id in new[] { HomeStation, WorkStation, Line, Direction })
+        var ids = new List<string> { HomeStation, WorkStation, Line, Direction };
+        if (Change is not null)
+            ids.AddRange([Change.Station, Change.Line, Change.Direction]);
+
+        foreach (var id in ids)
         {
             if (id is null || !Regex.IsMatch(id, @"\A[A-Za-z0-9-]{1,30}\z"))
                 throw new InvalidDataException($"'{id}' is not a valid station, line or direction in the settings.");
@@ -44,6 +62,9 @@ public record Journey(
 
         if (WalkToStationMinutes is < 0 or > 120 || WalkToWorkMinutes is < 0 or > 120)
             throw new InvalidDataException("Walking times should be 0 to 120 minutes.");
+
+        if (Change is not null && (string.IsNullOrWhiteSpace(Change.StationName) || Change.Minutes is < 0 or > 60))
+            throw new InvalidDataException("The change needs a station name and 0 to 60 minutes.");
 
         if (NeededAtWork <= LeaveHome)
             throw new InvalidDataException("neededAtWork should be after leaveHome.");

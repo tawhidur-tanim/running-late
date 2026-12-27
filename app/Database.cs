@@ -64,10 +64,12 @@ public class Database(string connectionString)
         await using var command = new SqlCommand("""
             insert into dbo.journey_check
                 (run_id, checked_at_utc, outcome, train_id, on_board, board_at_utc,
+                 change_at_utc, second_train_id, second_board_at_utc,
                  arrive_at_utc, late_minutes, line_status, note)
             output inserted.check_id
             values
                 (@run_id, @at, @outcome, @train, @on_board, @board,
+                 @change, @second_train, @second_board,
                  @arrive, @late, @status, @note);
             """, connection, transaction);
         Add(command, "@run_id", SqlDbType.Int, runId);
@@ -76,6 +78,9 @@ public class Database(string connectionString)
         Add(command, "@train", SqlDbType.VarChar, check.TrainId, 50);
         Add(command, "@on_board", SqlDbType.Bit, check.OnBoard);
         Add(command, "@board", SqlDbType.DateTime2, check.BoardAt);
+        Add(command, "@change", SqlDbType.DateTime2, check.ChangeAt);
+        Add(command, "@second_train", SqlDbType.VarChar, check.SecondTrainId, 50);
+        Add(command, "@second_board", SqlDbType.DateTime2, check.SecondBoardAt);
         Add(command, "@arrive", SqlDbType.DateTime2, check.ArriveAt);
         Add(command, "@late", SqlDbType.Int, check.LateMinutes);
         Add(command, "@status", SqlDbType.VarChar, check.LineStatus, 100);
@@ -110,25 +115,35 @@ public class Database(string connectionString)
         return checkId;
     }
 
-    public async Task<Check?> LastKnownAsync(int runId)
+    // the newest check that found my train
+    public async Task<Check?> LastSeenAsync(int runId)
     {
-        await using var connection = await OpenAsync();
-        await using var command = new SqlCommand("""
-            select top (1) checked_at_utc, train_id, on_board, board_at_utc, arrive_at_utc
+        const string sql = """
+            select top (1)
+                checked_at_utc, outcome, train_id, on_board, board_at_utc, arrive_at_utc,
+                change_at_utc, second_train_id, second_board_at_utc
             from dbo.journey_check
-            where run_id = @run_id and outcome = 'known'
+            where run_id = @run_id and train_id is not null
             order by checked_at_utc desc;
-            """, connection);
+            """;
+
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
         Add(command, "@run_id", SqlDbType.Int, runId);
+
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             return null;
-        return new Check(Utc(reader, 0), Outcome.Known)
+
+        return new Check(Utc(reader, 0), FromText(reader.GetString(1)))
         {
-            TrainId = reader.GetString(1),
-            OnBoard = reader.GetBoolean(2),
-            BoardAt = Utc(reader, 3),
-            ArriveAt = Utc(reader, 4)
+            TrainId = reader.GetString(2),
+            OnBoard = reader.GetBoolean(3),
+            BoardAt = Utc(reader, 4),
+            ArriveAt = reader.IsDBNull(5) ? null : Utc(reader, 5),
+            ChangeAt = reader.IsDBNull(6) ? null : Utc(reader, 6),
+            SecondTrainId = reader.IsDBNull(7) ? null : reader.GetString(7),
+            SecondBoardAt = reader.IsDBNull(8) ? null : Utc(reader, 8)
         };
     }
 
