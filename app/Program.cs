@@ -3,7 +3,8 @@ using RunningLate;
 
 const string Usage = """
     live [--minutes 30]      check the trains every minute
-    It can take --settings <file>. The default is settings.json.
+    replay <folder>          run the same rules over a saved morning
+    Both can take --settings <file>. The default is settings.json.
     """;
 
 string? Option(string name)
@@ -27,6 +28,8 @@ try
         int? minutes = Option("--minutes") is { } text ? int.Parse(text, CultureInfo.InvariantCulture) : null;
         await LiveRun.RunAsync(Settings.Load(settingsPath), minutes, stop.Token);
     }
+    else if (args is ["replay", var folder, ..])
+        await ReplayRun.RunAsync(Settings.Load(settingsPath), folder, stop.Token);
     else
     {
         Console.WriteLine(Usage);
