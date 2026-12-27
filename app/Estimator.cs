@@ -59,13 +59,22 @@ public static class Estimator
 
         // a cancelled train drops out of the feed, so this moves on to the next one
         var trains = home
-            .Select(t => new { t.Id, Board = t.ExpectedUtc, Arrive = work.FirstOrDefault(w => w.Id == t.Id)?.ExpectedUtc })
+            .Select(t => new
+            {
+                t.Id,
+                Board = t.ExpectedUtc,
+                Arrive = work.FirstOrDefault(w => w.Id == t.Id)?.ExpectedUtc
+            })
             .Where(t => t.Arrive > t.Board)
             .ToList();
         var next = trains.Where(t => t.Board >= journey.AtStationUtc(London.Day(raw.At))).MinBy(t => t.Arrive);
 
         if (next is not null)
-            return OnTrain(result, journey, next.Id, next.Board, next.Arrive!.Value) with { Note = $"Train at {London.Clock(next.Board)}{noOthers}" };
+        {
+            var found = OnTrain(result, journey, next.Id, next.Board, next.Arrive!.Value);
+            return found with { Note = $"Train at {London.Clock(next.Board)}{noOthers}" };
+        }
+
         if (trains.Count == 0 && status is not null && NotRunning.Contains(status.Severity))
             return result with { Outcome = Outcome.NoTrains, Note = $"No trains: {status.Text}{noOthers}" };
         return result with { Note = $"No train found that reaches {journey.WorkStationName}" };
@@ -88,7 +97,10 @@ public static class Estimator
 
         var mine = work.FirstOrDefault(t => t.Id == last.TrainId);
         if (mine is not null)
-            return OnTrain(result, raw.Journey, mine.Id, last.BoardAt!.Value, mine.ExpectedUtc) with { OnBoard = true, Note = "On the train" };
+        {
+            var riding = OnTrain(result, raw.Journey, mine.Id, last.BoardAt!.Value, mine.ExpectedUtc);
+            return riding with { OnBoard = true, Note = "On the train" };
+        }
 
         // it only counts as arrived if it was still on the board a moment ago.
         // an empty board is more likely a fault than an arrival

@@ -16,10 +16,16 @@ public static class TflParser
         foreach (var item in root.EnumerateArray())
         {
             // some predictions have no train number or direction, and those can't be followed
-            if (Text(item, "lineId") != line || Text(item, "direction") != direction || Text(item, "vehicleId") is not { Length: > 0 and <= 50 } id)
+            var id = Text(item, "vehicleId");
+            if (string.IsNullOrEmpty(id) || id.Length > 50)
                 continue;
+
+            if (Text(item, "lineId") != line || Text(item, "direction") != direction)
+                continue;
+
             trains.Add(new Train(id, Utc(item, "expectedArrival"), Utc(item, "timestamp")));
         }
+
         return trains;
     });
 
@@ -27,7 +33,9 @@ public static class TflParser
     {
         // a line can have several statuses at once. lower numbers are worse, 10 is good
         return root[0].GetProperty("lineStatuses").EnumerateArray()
-            .Select(s => new LineStatus(s.GetProperty("statusSeverity").GetInt32(), Text(s, "statusSeverityDescription") ?? ""))
+            .Select(s => new LineStatus(
+                s.GetProperty("statusSeverity").GetInt32(),
+                Text(s, "statusSeverityDescription") ?? ""))
             .MinBy(s => s.Severity);
     });
 
@@ -37,11 +45,15 @@ public static class TflParser
         foreach (var item in root.GetProperty("journeys").EnumerateArray())
         {
             // journey planner sends london time with no time zone
-            var arrive = DateTime.ParseExact(item.GetProperty("arrivalDateTime").GetString()!, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+            var text = item.GetProperty("arrivalDateTime").GetString()!;
+            var arrive = DateTime.ParseExact(text, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+
             var legs = item.GetProperty("legs").EnumerateArray()
                 .Select(leg => Text(leg.GetProperty("instruction"), "summary") ?? "unnamed step");
+
             routes.Add(new OtherRoute(string.Join(", then ", legs), London.ToUtc(arrive)));
         }
+
         return routes;
     });
 
@@ -49,6 +61,7 @@ public static class TflParser
     {
         if (answer.Body is null)
             return null;
+
         try
         {
             using var json = JsonDocument.Parse(answer.Body);
@@ -61,8 +74,13 @@ public static class TflParser
         }
     }
 
-    private static string? Text(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private static string? Text(JsonElement item, string name)
+    {
+        if (item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+            return value.GetString();
+
+        return null;
+    }
 
     private static DateTime Utc(JsonElement item, string name) =>
         item.GetProperty(name).GetDateTimeOffset().UtcDateTime;

@@ -18,7 +18,10 @@ public class Database(string connectionString)
                 where label = 'LIVE' and journey_date = @day and journey = @journey;
             if @run_id is null
             begin
-                insert into dbo.run (label, journey_date, journey, needed_at_utc) values (@label, @day, @journey, @needed);
+                insert into dbo.run
+                    (label, journey_date, journey, needed_at_utc)
+                values
+                    (@label, @day, @journey, @needed);
                 set @run_id = scope_identity();
             end;
             commit;
@@ -41,7 +44,8 @@ public class Database(string connectionString)
 
         await using var command = new SqlCommand("""
             insert into dbo.journey_check
-                (run_id, checked_at_utc, outcome, train_id, on_board, board_at_utc, arrive_at_utc, late_minutes, line_status, note)
+                (run_id, checked_at_utc, outcome, train_id, on_board, board_at_utc,
+                 arrive_at_utc, late_minutes, line_status, note)
             output inserted.check_id
             values (@run_id, @at, @outcome, @train, @on_board, @board, @arrive, @late, @status, @note);
             """, connection, transaction);
@@ -69,7 +73,10 @@ public class Database(string connectionString)
         for (var i = 0; i < check.OtherRoutes.Count; i++)
         {
             await using var route = new SqlCommand(
-                "insert into dbo.other_route (check_id, route_no, route, arrive_at_utc) values (@check_id, @no, @route, @arrive);",
+                """
+                insert into dbo.other_route (check_id, route_no, route, arrive_at_utc)
+                values (@check_id, @no, @route, @arrive);
+                """,
                 connection, transaction);
             Add(route, "@check_id", SqlDbType.Int, checkId);
             Add(route, "@no", SqlDbType.Int, i + 1);
@@ -155,7 +162,8 @@ public class Database(string connectionString)
     {
         await using var connection = await OpenAsync();
         await using var command = new SqlCommand("""
-            insert into dbo.decision (run_id, decision_no, check_id, usual_arrive_at_utc, best_arrive_at_utc, best_route, advice, message)
+            insert into dbo.decision
+                (run_id, decision_no, check_id, usual_arrive_at_utc, best_arrive_at_utc, best_route, advice, message)
             values (@run_id, @no, @check_id, @usual, @best, @route, @advice, @message);
             """, connection);
         Add(command, "@run_id", SqlDbType.Int, runId);
@@ -202,7 +210,19 @@ public class Database(string connectionString)
     private static DateTime Utc(SqlDataReader reader, int column) =>
         DateTime.SpecifyKind(reader.GetDateTime(column), DateTimeKind.Utc);
 
-    private static Outcome FromText(string text) => text == "no trains" ? Outcome.NoTrains : Enum.Parse<Outcome>(text, true);
+    private static Outcome FromText(string text)
+    {
+        if (text == "no trains")
+            return Outcome.NoTrains;
 
-    private static string ToText(Outcome outcome) => outcome == Outcome.NoTrains ? "no trains" : outcome.ToString().ToLowerInvariant();
+        return Enum.Parse<Outcome>(text, true);
+    }
+
+    private static string ToText(Outcome outcome)
+    {
+        if (outcome == Outcome.NoTrains)
+            return "no trains";
+
+        return outcome.ToString().ToLowerInvariant();
+    }
 }

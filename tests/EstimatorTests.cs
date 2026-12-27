@@ -88,7 +88,11 @@ public class EstimatorTests
     // on the 08:23, due at Liverpool Street at 08:38 and at work at 08:45
     private static readonly Check Riding = new(Make.At("08:23"), Outcome.Known)
     {
-        TrainId = "a", OnBoard = true, BoardAt = Make.At("08:23"), ArriveAt = Make.At("08:45"), LateMinutes = -15
+        TrainId = "a",
+        OnBoard = true,
+        BoardAt = Make.At("08:23"),
+        ArriveAt = Make.At("08:45"),
+        LateMinutes = -15
     };
 
     [Fact]
