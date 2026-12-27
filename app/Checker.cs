@@ -11,7 +11,19 @@ public class Checker(Database database, int runId, string label)
 
         Console.WriteLine($"[{label}] {London.Clock(check.At)} {Describe(check)}");
         if (checkId is null)
+        {
             Console.WriteLine($"[{label}] {London.Clock(check.At)} was already saved");
+            return check;
+        }
+
+        var recent = await database.RecentChecksAsync(runId, DelayRules.ChecksInARow);
+        var last = await database.LastAskedAsync(runId);
+        var decision = DelayRules.Decide(raw.Journey, recent, last);
+        if (decision is not null && await database.SaveDecisionAsync(runId, (last?.Number ?? 0) + 1, checkId.Value, decision))
+        {
+            Console.WriteLine($"[{label}]       ASK ME: {decision.Advice}");
+            Console.WriteLine($"[{label}]       Draft, not sent: {decision.Message ?? "no message needed"}");
+        }
         return check;
     }
 

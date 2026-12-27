@@ -105,6 +105,80 @@ public class Database(string connectionString)
         };
     }
 
+    // newest first
+    public async Task<List<CheckResult>> RecentChecksAsync(int runId, int count)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand("""
+            select c.checked_at_utc, c.outcome, c.arrive_at_utc, c.late_minutes, r.route, r.arrive_at_utc
+            from (select top (@count) * from dbo.journey_check where run_id = @run_id order by checked_at_utc desc) c
+            left join dbo.other_route r on r.check_id = c.check_id
+            order by c.checked_at_utc desc, r.route_no;
+            """, connection);
+        Add(command, "@run_id", SqlDbType.Int, runId);
+        Add(command, "@count", SqlDbType.Int, count);
+        await using var reader = await command.ExecuteReaderAsync();
+
+        var checks = new List<CheckResult>();
+        while (await reader.ReadAsync())
+        {
+            var at = Utc(reader, 0);
+            if (checks.Count == 0 || checks[^1].At != at)
+                checks.Add(new CheckResult(at, FromText(reader.GetString(1)))
+                {
+                    ArriveAt = reader.IsDBNull(2) ? null : Utc(reader, 2),
+                    LateMinutes = reader.IsDBNull(3) ? null : reader.GetInt32(3)
+                });
+            if (!reader.IsDBNull(4))
+                checks[^1].OtherRoutes.Add(new OtherRoute(reader.GetString(4), Utc(reader, 5)));
+        }
+        return checks;
+    }
+
+    public async Task<LastAsked?> LastAskedAsync(int runId)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand("""
+            select top (1) decision_no, best_arrive_at_utc, best_route,
+                (select count(message) from dbo.decision where run_id = @run_id)
+            from dbo.decision
+            where run_id = @run_id
+            order by decision_no desc;
+            """, connection);
+        Add(command, "@run_id", SqlDbType.Int, runId);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+        return new LastAsked(reader.GetInt32(0), Utc(reader, 1), reader.GetString(2), ToldWork: reader.GetInt32(3) > 0);
+    }
+
+    // false when another copy of the program has already saved this one
+    public async Task<bool> SaveDecisionAsync(int runId, int number, int checkId, Decision decision)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand("""
+            insert into dbo.decision (run_id, decision_no, check_id, usual_arrive_at_utc, best_arrive_at_utc, best_route, advice, message)
+            values (@run_id, @no, @check_id, @usual, @best, @route, @advice, @message);
+            """, connection);
+        Add(command, "@run_id", SqlDbType.Int, runId);
+        Add(command, "@no", SqlDbType.Int, number);
+        Add(command, "@check_id", SqlDbType.Int, checkId);
+        Add(command, "@usual", SqlDbType.DateTime2, decision.UsualArriveAt);
+        Add(command, "@best", SqlDbType.DateTime2, decision.BestArriveAt);
+        Add(command, "@route", SqlDbType.VarChar, decision.BestRoute, 200);
+        Add(command, "@advice", SqlDbType.VarChar, decision.Advice, 500);
+        Add(command, "@message", SqlDbType.VarChar, decision.Message, 500);
+        try
+        {
+            await command.ExecuteNonQueryAsync();
+            return true;
+        }
+        catch (SqlException ex) when (IsDuplicate(ex))
+        {
+            return false;
+        }
+    }
+
     private async Task<SqlConnection> OpenAsync()
     {
         var connection = new SqlConnection(connectionString);
@@ -129,6 +203,8 @@ public class Database(string connectionString)
 
     private static DateTime Utc(SqlDataReader reader, int column) =>
         DateTime.SpecifyKind(reader.GetDateTime(column), DateTimeKind.Utc);
+
+    private static Outcome FromText(string text) => text == "no trains" ? Outcome.NoTrains : Enum.Parse<Outcome>(text, true);
 
     private static string ToText(Outcome outcome) => outcome == Outcome.NoTrains ? "no trains" : outcome.ToString().ToLowerInvariant();
 }

@@ -1,0 +1,42 @@
+using Microsoft.Data.SqlClient;
+using Xunit;
+
+namespace RunningLate.Tests;
+
+// a real SQL Server database called running_late_test
+public class TestDatabase : IAsyncLifetime
+{
+    public Database Database { get; } = new(Connection("running_late_test"));
+
+    public async Task InitializeAsync()
+    {
+        await RunAsync("master", "if db_id('running_late_test') is null create database running_late_test;");
+        // twice, because the scripts should be safe to run again
+        for (var i = 0; i < 2; i++)
+            foreach (var script in new[] { "02_checks.sql", "03_decisions.sql" })
+                foreach (var batch in (await File.ReadAllTextAsync(Path.Combine("sql", script))).ReplaceLineEndings("\n").Split("\ngo\n"))
+                    if (batch.Trim().Length > 0)
+                        await RunAsync("running_late_test", batch);
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    public async Task<int> CountAsync(string sql, int runId)
+    {
+        await using var connection = new SqlConnection(Connection("running_late_test"));
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@run_id", runId);
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static string Connection(string name) => $"Server=localhost;Database={name};Integrated Security=True;TrustServerCertificate=True";
+
+    private static async Task RunAsync(string name, string sql)
+    {
+        await using var connection = new SqlConnection(Connection(name));
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+}
