@@ -4,6 +4,7 @@ using RunningLate;
 const string Usage = """
     check                                  one live check
     check --replay <folder> --number <n>   one check from a saved morning
+    Add --send-test to a replay to prepare a test email.
 
     Both can take --settings <file>. The default is settings.json.
     """;
@@ -31,8 +32,8 @@ try
             if (state.Advice != "")
                 Console.WriteLine(state.Advice);
 
-            if (state.Message != "")
-                Console.WriteLine($"Message, not sent: {state.Message}");
+            if (state.Send)
+                Console.WriteLine($"Email ready: {state.Subject}");
 
             return 0;
 
@@ -54,15 +55,17 @@ async Task<State> CheckAsync(Settings settings, string? folder)
     if (folder is not null)
     {
         var number = int.Parse(Option("--number") ?? "1", CultureInfo.InvariantCulture);
-        return await morning.ReplayAsync(folder, number);
+        return await morning.ReplayAsync(folder, number, args.Contains("--send-test"));
     }
 
     // done well inside a minute, so the next check is never held up
     using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
 
     using var http = TflClient.CreateHttp();
+    using var calendar = Meetings.CreateHttp();
 
     var tfl = new TflClient(http);
+    var meetings = string.IsNullOrEmpty(settings.Calendar) ? null : new Meetings(calendar, settings.Calendar);
 
-    return await morning.CheckAsync(tfl, "raw", DateTime.UtcNow, limit.Token);
+    return await morning.CheckAsync(tfl, meetings, "raw", DateTime.UtcNow, limit.Token);
 }

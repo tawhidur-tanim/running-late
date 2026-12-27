@@ -7,3 +7,5 @@ obj/
 !/settings.example.json
 raw/
 work/
+*.ics
+!/tests/meetings.ics

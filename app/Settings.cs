@@ -50,7 +50,8 @@ public record Journey(
     }
 }
 
-public record Settings(Journey Journey, string Database)
+// calendar is a private link, or empty
+public record Settings(Journey Journey, Email Email, string Calendar, string Database)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -64,10 +65,13 @@ public record Settings(Journey Journey, string Database)
             throw new FileNotFoundException($"{path} not found. Copy settings.example.json to settings.json and put your journey in it.");
 
         var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Json);
-        if (settings?.Journey is null || string.IsNullOrWhiteSpace(settings.Database))
-            throw new InvalidDataException($"{path} needs a journey and a database.");
+        if (settings?.Journey is null || settings.Email is null || string.IsNullOrWhiteSpace(settings.Database))
+            throw new InvalidDataException($"{path} needs a journey, an email and a database.");
 
         settings.Journey.Validate();
+        settings.Email.Validate();
+        if (!string.IsNullOrEmpty(settings.Calendar) && !settings.Calendar.StartsWith("https://"))
+            throw new InvalidDataException("The calendar link should start with https://.");
 
         return settings;
     }

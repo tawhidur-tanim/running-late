@@ -15,7 +15,7 @@ public class TestDatabase : IAsyncLifetime
         // twice, because the scripts should be safe to run again
         for (var i = 0; i < 2; i++)
         {
-            foreach (var script in new[] { "02_checks.sql", "03_decisions.sql" })
+            foreach (var script in new[] { "02_checks.sql", "03_decisions.sql", "04_emails.sql" })
                 await RunScriptAsync(script);
         }
     }
@@ -32,6 +32,21 @@ public class TestDatabase : IAsyncLifetime
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
+
+    // what the flow calls
+    public async Task<bool> StartSendAsync(int id) => await RunAsync("exec dbo.start_send @id = @id", id) == 1;
+
+    public async Task<bool> SaveSendAsync(int id, string result) =>
+        await RunAsync($"exec dbo.save_send @id = @id, @result = '{result}'", id) == 1;
+
+    public async Task<int> RunAsync(string sql, int id)
+    {
+        await using var connection = await OpenAsync("running_late_test");
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@id", id);
+
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
 
     public async Task<int> CountAsync(string sql, int runId)
     {

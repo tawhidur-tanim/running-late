@@ -5,8 +5,13 @@ public record Decision(DateTime? UsualArriveAt, DateTime BestArriveAt, string Be
 // the newest decision of a run, and whether work has already been told about a delay
 public record LastDecision(int Number, DateTime ArriveAt, string Route, bool ToldWork)
 {
+    public int Id { get; init; }
     public string Advice { get; init; } = "";
     public string? Message { get; init; }
+    public bool CanSend { get; init; }
+
+    // null, 'started', 'send pressed' or 'not sent'
+    public string? Email { get; init; }
 }
 
 // this only looks at saved checks, so a restart changes nothing
@@ -17,7 +22,7 @@ public static class DelayRules
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
 
     // recent is the newest checks of this run, newest first
-    public static Decision? Decide(Journey journey, List<Check> recent, LastDecision? last)
+    public static Decision? Decide(Journey journey, Email email, List<Check> recent, LastDecision? last)
     {
         if (recent.Count < InARow)
             return null;
@@ -37,7 +42,7 @@ public static class DelayRules
         if (last is null)
         {
             var late = checks.All(c => IsLate(journey, c));
-            return late ? Describe(journey, checks[0], false) : null;
+            return late ? Describe(journey, email, checks[0], false) : null;
         }
 
         // it can't see me on another route, so it stops deciding once I should have set off on one
@@ -47,7 +52,18 @@ public static class DelayRules
             return null;
 
         var moved = checks.All(c => HasMoved(journey, c, last.ArriveAt));
-        return moved ? Describe(journey, checks[0], last.ToldWork) : null;
+        return moved ? Describe(journey, email, checks[0], last.ToldWork) : null;
+    }
+
+    // false once the arrival has moved, or nothing has been known for a few minutes
+    public static bool StillTrue(Journey journey, List<Check> recent, LastDecision last)
+    {
+        var known = recent.FirstOrDefault(c => c.Outcome != Outcome.Unknown);
+
+        if (known is null || recent[0].At - known.At > TimeSpan.FromMinutes(5))
+            return false;
+
+        return Best(journey, known) is not null && !HasMoved(journey, known, last.ArriveAt);
     }
 
     // the earliest way to get to work, or null when we don't know
@@ -90,7 +106,7 @@ public static class DelayRules
 
     private static string UsualName(Journey journey) => $"usual train from {journey.HomeStationName}";
 
-    private static Decision Describe(Journey journey, Check check, bool toldWork)
+    private static Decision Describe(Journey journey, Email email, Check check, bool toldWork)
     {
         var best = Best(journey, check)!;
         var clock = London.Clock(best.ArriveAtUtc);
@@ -104,15 +120,13 @@ public static class DelayRules
             advice = $"Change to: {best.Name}, at work {clock} instead of {London.Clock(check.ArriveAt.Value)}.";
 
         // work only needs to hear if I am late, or if I said I would be
-        var late = IsTooLate(journey, check, best.ArriveAtUtc);
         string? message = null;
-
-        if (late && toldWork)
-            message = $"Hi, my arrival time has changed. I now expect to be in at about {clock}.";
-        else if (late)
-            message = $"Hi, my train is delayed. I expect to be in at about {clock}.";
+        if (IsTooLate(journey, check, best.ArriveAtUtc))
+            message = toldWork ? email.Changed : email.Delayed;
         else if (toldWork)
-            message = $"Hi, my journey has improved. I now expect to be in at about {clock}.";
+            message = email.Improved;
+
+        message = message?.Replace("{time}", clock);
 
         return new Decision(check.ArriveAt, best.ArriveAtUtc, best.Name, advice, message);
     }

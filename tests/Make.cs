@@ -10,7 +10,10 @@ public static class Make
     public static readonly Journey Journey = new("910GWOLWXR", "Woolwich", "910GLIVSTLL", "Liverpool Street", "elizabeth", "outbound",
         "tube,dlr", new TimeOnly(8, 15), 8, 7, new TimeOnly(9, 0));
 
-    public static readonly Settings Settings = new(Journey, "");
+    public static readonly Email Email = new("boss@example.com", "Running late", "Delayed, in at {time}.", "Changed to {time}.",
+        "Improved to {time}.", "I will miss {meetings}.");
+
+    public static readonly Settings Settings = new(Journey, Email, "", "");
 
     // a station nobody else uses, so each test gets its own live run
     public static Journey NewJourney()

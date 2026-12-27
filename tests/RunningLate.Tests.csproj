@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../app/RunningLate.csproj" />
     <Content Include="../sql/*.sql" LinkBase="sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="meetings.ics" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../settings.example.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

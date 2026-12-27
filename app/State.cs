@@ -2,19 +2,23 @@ using System.Text.Json;
 
 namespace RunningLate;
 
-// what one check found, for whatever started it
+// what one command tells the Power Automate flow
 public record State(bool Finished, string Label, string Text)
 {
     public static readonly string SavedTo = Path.Combine("work", "state.json");
 
-    // seconds until the next check
+    // seconds until the flow should check again
     public int Pause { get; init; }
 
-    // what it decided, and the message for work, if there is one
+    public int Decision { get; init; }
     public string Advice { get; init; } = "";
-    public string Message { get; init; } = "";
 
-    // so an old answer can't be read if this check fails
+    // true when there is an email to send now
+    public bool Send { get; init; }
+    public string Subject { get; init; } = "";
+    public string Link { get; init; } = "";
+
+    // so the flow can't read an old answer if this check fails
     public static void DeleteOld()
     {
         Directory.CreateDirectory("work");

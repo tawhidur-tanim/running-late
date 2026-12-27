@@ -12,5 +12,14 @@
     "walkToWorkMinutes": 7,
     "neededAtWork": "09:00"
   },
+  "email": {
+    "to": "",
+    "subject": "Running late",
+    "delayed": "Hi Sam, my train is delayed. I expect to be in at about {time}.",
+    "changed": "Hi Sam, my arrival time has changed. I now expect to be in at about {time}.",
+    "improved": "Hi Sam, my journey has improved. I now expect to be in at about {time}.",
+    "missed": "I will miss {meetings}."
+  },
+  "calendar": "",
   "database": "Server=localhost;Database=running_late;Integrated Security=True;TrustServerCertificate=True"
 }

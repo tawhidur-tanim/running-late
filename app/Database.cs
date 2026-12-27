@@ -169,12 +169,24 @@ public class Database(string connectionString)
 
     public async Task<LastDecision?> LastDecisionAsync(int runId)
     {
+        // the same rule as dbo.start_send: one email, one update, and stop if one didn't go
         const string sql = """
-            select top (1) decision_no, best_arrive_at_utc, best_route, advice, message,
-                (select count(message) from dbo.decision where run_id = @run_id)
-            from dbo.decision
-            where run_id = @run_id
-            order by decision_no desc;
+            select top (1)
+                d.decision_id, d.decision_no, d.best_arrive_at_utc, d.best_route, d.advice, d.message,
+                case when d.send_started_at_utc is not null then isnull(d.send_result, 'started') end,
+                emails.started,
+                emails.sent
+            from dbo.decision d
+            cross join
+            (
+                select
+                    count(send_started_at_utc) as started,
+                    count(case when send_result = 'send pressed' then 1 end) as sent
+                from dbo.decision
+                where run_id = @run_id
+            ) emails
+            where d.run_id = @run_id
+            order by d.decision_no desc;
             """;
 
         await using var connection = await OpenAsync();
@@ -185,11 +197,35 @@ public class Database(string connectionString)
         if (!await reader.ReadAsync())
             return null;
 
-        return new LastDecision(reader.GetInt32(0), Utc(reader, 1), reader.GetString(2), ToldWork: reader.GetInt32(5) > 0)
+        var email = reader.IsDBNull(6) ? null : reader.GetString(6);
+        var started = reader.GetInt32(7);
+        var sent = reader.GetInt32(8);
+
+        return new LastDecision(reader.GetInt32(1), Utc(reader, 2), reader.GetString(3), ToldWork: sent > 0)
         {
-            Advice = reader.GetString(3),
-            Message = reader.IsDBNull(4) ? null : reader.GetString(4)
+            Id = reader.GetInt32(0),
+            Advice = reader.GetString(4),
+            Message = reader.IsDBNull(5) ? null : reader.GetString(5),
+            Email = email,
+            CanSend = email is null && started == sent && started < 2
         };
+    }
+
+    // dbo.start_send only accepts a message that was right in the last two minutes
+    public async Task SaveStillTrueAsync(int decisionId, bool stillTrue)
+    {
+        const string sql = """
+            update dbo.decision
+            set true_at_utc = case when @still_true = 1 then sysutcdatetime() end
+            where decision_id = @id;
+            """;
+
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        Add(command, "@id", SqlDbType.Int, decisionId);
+        Add(command, "@still_true", SqlDbType.Bit, stillTrue);
+
+        await command.ExecuteNonQueryAsync();
     }
 
     // does nothing if another copy of the program has already saved this one
@@ -209,7 +245,7 @@ public class Database(string connectionString)
         Add(command, "@best", SqlDbType.DateTime2, decision.BestArriveAt);
         Add(command, "@route", SqlDbType.VarChar, decision.BestRoute, 200);
         Add(command, "@advice", SqlDbType.VarChar, decision.Advice, 500);
-        Add(command, "@message", SqlDbType.VarChar, decision.Message, 500);
+        Add(command, "@message", SqlDbType.NVarChar, decision.Message, 1000);
 
         try
         {

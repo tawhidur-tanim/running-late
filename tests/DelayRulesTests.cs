@@ -25,13 +25,13 @@ public class DelayRulesTests
     public void No_usual_trains_uses_the_other_route()
     {
         var checks = Three(at => new Check(at, Outcome.NoTrains) { OtherRoutes = [new("Bus", Make.At("09:30"))] });
-        Assert.Equal("Bus", DelayRules.Decide(Make.Journey, checks, null)!.BestRoute);
+        Assert.Equal("Bus", DelayRules.Decide(Make.Journey, Make.Email, checks, null)!.BestRoute);
     }
 
     [Fact]
     public void Getting_better_after_telling_work_asks_again()
     {
-        Assert.Contains("improved", Decide(new LastDecision(1, Make.At("09:30"), "usual train from Woolwich", true), "08:55")!.Message);
+        Assert.Contains("Improved", Decide(new LastDecision(1, Make.At("09:30"), "usual train from Woolwich", true), "08:55")!.Message);
         // work was never told anything, so there is nothing to correct
         Assert.Null(Decide(new LastDecision(1, Make.At("09:30"), "usual train from Woolwich", false), "08:55")!.Message);
     }
@@ -42,14 +42,14 @@ public class DelayRulesTests
         var last = new LastDecision(1, Make.At("09:05"), "DLR", false);
         var before = Three(at => Late(at), "07:40");
         var after = Three(at => Late(at), "08:23");
-        Assert.NotNull(DelayRules.Decide(Make.Journey, before, last));
-        Assert.Null(DelayRules.Decide(Make.Journey, after, last));
+        Assert.NotNull(DelayRules.Decide(Make.Journey, Make.Email, before, last));
+        Assert.Null(DelayRules.Decide(Make.Journey, Make.Email, after, last));
 
         static Check Late(DateTime at) => new(at, Outcome.Known) { ArriveAt = Make.At("09:20") };
     }
 
     private static Decision? Decide(LastDecision? last, string arrive, params OtherRoute[] others) =>
-        DelayRules.Decide(Make.Journey, Three(at => new Check(at, Outcome.Known)
+        DelayRules.Decide(Make.Journey, Make.Email, Three(at => new Check(at, Outcome.Known)
         {
             ArriveAt = Make.At(arrive),
             OtherRoutes = [.. others]

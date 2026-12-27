@@ -105,6 +105,20 @@ public class MorningTests(TestDatabase db)
     }
 
     [Fact]
+    public async Task The_message_names_the_meetings()
+    {
+        using var http = new HttpClient(new FakeTfl(_ => File.ReadAllText("meetings.ics")));
+        var meetings = new Meetings(http, "https://example.test/x.ics");
+
+        var run = await StartAsync();
+        foreach (var at in new[] { "07:40", "07:41", "07:42" })
+            await new Checker(db.Database, run, Make.Email, meetings).RunAsync(Make.Check(at, ("a", "08:50", "09:15")));
+
+        var decision = await db.Database.LastDecisionAsync(run);
+        Assert.Equal("Delayed, in at 09:22. I will miss Morning catch-up at 09:15.", decision!.Message);
+    }
+
+    [Fact]
     public async Task Three_copies_at_once_ask_only_once()
     {
         var run = await StartAsync();
@@ -121,7 +135,7 @@ public class MorningTests(TestDatabase db)
     private Task<int> StartAsync() => db.Database.StartRunAsync("EDITED FOR TESTING", Make.Journey, Make.Day);
 
     // a new checker every time, so nothing can be remembered outside the database
-    private Checker NewChecker(int run) => new(db.Database, run);
+    private Checker NewChecker(int run) => new(db.Database, run, Make.Email, null);
 
     private Task PlayAsync(int run, string start, params (string, string?, string?)[] minutes) =>
         PlayAsync(run, minutes.Select((train, i) => Make.Check(London.Clock(Make.At(start).AddMinutes(i)), train)));
