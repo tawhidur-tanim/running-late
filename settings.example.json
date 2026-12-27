@@ -1,0 +1,16 @@
+{
+  "journey": {
+    "homeStation": "910GWOLWXR",
+    "homeStationName": "Woolwich",
+    "workStation": "910GLIVSTLL",
+    "workStationName": "Liverpool Street",
+    "line": "elizabeth",
+    "direction": "outbound",
+    "otherModes": "tube,dlr,bus,overground,national-rail,walking",
+    "leaveHome": "08:15",
+    "walkToStationMinutes": 8,
+    "walkToWorkMinutes": 7,
+    "neededAtWork": "09:00"
+  },
+  "database": "Server=localhost;Database=running_late;Integrated Security=True;TrustServerCertificate=True"
+}

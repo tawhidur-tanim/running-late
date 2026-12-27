@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+# my real journey and the saved TfL answers stay on this PC
+*settings*.json*
+/settings*
+!/settings.example.json
+raw/
