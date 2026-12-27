@@ -6,3 +6,4 @@ obj/
 /settings*
 !/settings.example.json
 raw/
+work/

@@ -12,6 +12,20 @@ public record Check(DateTime At, Outcome Outcome)
     public string? LineStatus { get; init; }
     public string? Note { get; init; }
     public List<OtherRoute> OtherRoutes { get; init; } = [];
+
+    public string Describe()
+    {
+        var clock = London.Clock(At);
+
+        if (Outcome == Outcome.Unknown)
+            return $"{clock} I don't know. {Note}";
+
+        if (Outcome != Outcome.Known)
+            return $"{clock} {Note}";
+
+        var late = LateMinutes > 0 ? $"{LateMinutes} min late" : "on time";
+        return $"{clock} at work {London.Clock(ArriveAt!.Value)}, {late}. {Note}. Line: {LineStatus ?? "unknown"}";
+    }
 }
 
 public static class Estimator

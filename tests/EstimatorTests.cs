@@ -78,6 +78,15 @@ public class EstimatorTests
     }
 
     [Fact]
+    public void Says_when_the_other_routes_are_not_available()
+    {
+        var raw = Make.Check("08:00", ("a", "08:23", "08:38")) with { OtherRoutes = new RawAnswer(null, "TfL took too long") };
+        var check = Estimator.Estimate(raw, null);
+        Assert.Equal(Outcome.Known, check.Outcome);
+        Assert.Contains("other routes not available", check.Note);
+    }
+
+    [Fact]
     public void Leave_and_needed_times_follow_the_summer_clock()
     {
         var summer = new DateOnly(2027, 7, 1);

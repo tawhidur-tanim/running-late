@@ -5,8 +5,7 @@ namespace RunningLate;
 
 public class Database(string connectionString)
 {
-    // a live restart gets the same run back, and a replay gets a new one.
-    // the lock is so two copies can't both create today's run
+    // a live restart gets the same run back
     public async Task<int> StartRunAsync(string label, Journey journey, DateOnly day)
     {
         const string sql = """
@@ -22,6 +21,7 @@ public class Database(string connectionString)
                     (label, journey_date, journey, needed_at_utc)
                 values
                     (@label, @day, @journey, @needed);
+
                 set @run_id = scope_identity();
             end;
             commit;
@@ -33,7 +33,26 @@ public class Database(string connectionString)
         Add(command, "@day", SqlDbType.Date, day.ToDateTime(TimeOnly.MinValue));
         Add(command, "@journey", SqlDbType.VarChar, journey.Key, 200);
         Add(command, "@needed", SqlDbType.DateTime2, journey.NeededAtWorkUtc(day));
+
         return (int)(await command.ExecuteScalarAsync())!;
+    }
+
+    // the newest one, because a morning can be replayed many times
+    public async Task<int?> FindRunAsync(string label, Journey journey, DateOnly day)
+    {
+        const string sql = """
+            select max(run_id)
+            from dbo.run
+            where label = @label and journey = @journey and journey_date = @day;
+            """;
+
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        Add(command, "@label", SqlDbType.VarChar, label, 20);
+        Add(command, "@journey", SqlDbType.VarChar, journey.Key, 200);
+        Add(command, "@day", SqlDbType.Date, day.ToDateTime(TimeOnly.MinValue));
+
+        return await command.ExecuteScalarAsync() as int?;
     }
 
     // gives null if this minute is already saved
@@ -47,7 +66,9 @@ public class Database(string connectionString)
                 (run_id, checked_at_utc, outcome, train_id, on_board, board_at_utc,
                  arrive_at_utc, late_minutes, line_status, note)
             output inserted.check_id
-            values (@run_id, @at, @outcome, @train, @on_board, @board, @arrive, @late, @status, @note);
+            values
+                (@run_id, @at, @outcome, @train, @on_board, @board,
+                 @arrive, @late, @status, @note);
             """, connection, transaction);
         Add(command, "@run_id", SqlDbType.Int, runId);
         Add(command, "@at", SqlDbType.DateTime2, check.At);
@@ -115,13 +136,15 @@ public class Database(string connectionString)
     {
         await using var connection = await OpenAsync();
         await using var command = new SqlCommand("""
-            select c.checked_at_utc, c.outcome, c.arrive_at_utc, c.late_minutes, r.route, r.arrive_at_utc
+            select c.checked_at_utc, c.outcome, c.arrive_at_utc, c.late_minutes, r.route, r.arrive_at_utc,
+                c.line_status, c.note
             from (select top (@count) * from dbo.journey_check where run_id = @run_id order by checked_at_utc desc) c
             left join dbo.other_route r on r.check_id = c.check_id
             order by c.checked_at_utc desc, r.route_no;
             """, connection);
         Add(command, "@run_id", SqlDbType.Int, runId);
         Add(command, "@count", SqlDbType.Int, count);
+
         await using var reader = await command.ExecuteReaderAsync();
 
         var checks = new List<Check>();
@@ -132,39 +155,52 @@ public class Database(string connectionString)
                 checks.Add(new Check(at, FromText(reader.GetString(1)))
                 {
                     ArriveAt = reader.IsDBNull(2) ? null : Utc(reader, 2),
-                    LateMinutes = reader.IsDBNull(3) ? null : reader.GetInt32(3)
+                    LateMinutes = reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                    LineStatus = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    Note = reader.IsDBNull(7) ? null : reader.GetString(7)
                 });
+
             if (!reader.IsDBNull(4))
                 checks[^1].OtherRoutes.Add(new OtherRoute(reader.GetString(4), Utc(reader, 5)));
         }
+
         return checks;
     }
 
-    public async Task<LastAsked?> LastAskedAsync(int runId)
+    public async Task<LastDecision?> LastDecisionAsync(int runId)
     {
-        await using var connection = await OpenAsync();
-        await using var command = new SqlCommand("""
-            select top (1) decision_no, best_arrive_at_utc, best_route,
+        const string sql = """
+            select top (1) decision_no, best_arrive_at_utc, best_route, advice, message,
                 (select count(message) from dbo.decision where run_id = @run_id)
             from dbo.decision
             where run_id = @run_id
             order by decision_no desc;
-            """, connection);
+            """;
+
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
         Add(command, "@run_id", SqlDbType.Int, runId);
+
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             return null;
-        return new LastAsked(reader.GetInt32(0), Utc(reader, 1), reader.GetString(2), ToldWork: reader.GetInt32(3) > 0);
+
+        return new LastDecision(reader.GetInt32(0), Utc(reader, 1), reader.GetString(2), ToldWork: reader.GetInt32(5) > 0)
+        {
+            Advice = reader.GetString(3),
+            Message = reader.IsDBNull(4) ? null : reader.GetString(4)
+        };
     }
 
-    // false when another copy of the program has already saved this one
-    public async Task<bool> SaveDecisionAsync(int runId, int number, int checkId, Decision decision)
+    // does nothing if another copy of the program has already saved this one
+    public async Task SaveDecisionAsync(int runId, int number, int checkId, Decision decision)
     {
         await using var connection = await OpenAsync();
         await using var command = new SqlCommand("""
             insert into dbo.decision
                 (run_id, decision_no, check_id, usual_arrive_at_utc, best_arrive_at_utc, best_route, advice, message)
-            values (@run_id, @no, @check_id, @usual, @best, @route, @advice, @message);
+            values
+                (@run_id, @no, @check_id, @usual, @best, @route, @advice, @message);
             """, connection);
         Add(command, "@run_id", SqlDbType.Int, runId);
         Add(command, "@no", SqlDbType.Int, number);
@@ -174,14 +210,13 @@ public class Database(string connectionString)
         Add(command, "@route", SqlDbType.VarChar, decision.BestRoute, 200);
         Add(command, "@advice", SqlDbType.VarChar, decision.Advice, 500);
         Add(command, "@message", SqlDbType.VarChar, decision.Message, 500);
+
         try
         {
             await command.ExecuteNonQueryAsync();
-            return true;
         }
         catch (SqlException ex) when (IsDuplicate(ex))
         {
-            return false;
         }
     }
 
@@ -197,11 +232,14 @@ public class Database(string connectionString)
     {
         if (value is string text && text.Length > size)
             value = text[..size];
+
         var parameter = command.Parameters.Add(name, type);
         if (size > 0)
             parameter.Size = size;
+
         if (type == SqlDbType.DateTime2)
             parameter.Scale = 0;
+
         parameter.Value = value ?? DBNull.Value;
     }
 

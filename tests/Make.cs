@@ -10,6 +10,15 @@ public static class Make
     public static readonly Journey Journey = new("910GWOLWXR", "Woolwich", "910GLIVSTLL", "Liverpool Street", "elizabeth", "outbound",
         "tube,dlr", new TimeOnly(8, 15), 8, 7, new TimeOnly(9, 0));
 
+    public static readonly Settings Settings = new(Journey, "");
+
+    // a station nobody else uses, so each test gets its own live run
+    public static Journey NewJourney()
+    {
+        var station = "T" + Guid.NewGuid().ToString("N")[..12];
+        return Journey with { HomeStation = station };
+    }
+
     public static DateTime At(string time) => London.ToUtc(Day.ToDateTime(TimeOnly.Parse(time)));
 
     // (train, time at Woolwich or null if it has gone, time at Liverpool Street or null)

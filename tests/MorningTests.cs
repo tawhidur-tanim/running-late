@@ -3,7 +3,8 @@ using Xunit;
 namespace RunningLate.Tests;
 
 // whole mornings, from TfL answers to what is saved in SQL Server
-public class MorningTests(TestDatabase db) : IClassFixture<TestDatabase>
+[Collection("database")]
+public class MorningTests(TestDatabase db)
 {
     private static readonly (string, string?, string?) OnTime = ("a", "08:23", "08:38");
     private static readonly (string, string?, string?) Late = ("a", "08:50", "09:05");      // at work 09:12
@@ -90,8 +91,7 @@ public class MorningTests(TestDatabase db) : IClassFixture<TestDatabase>
     [Fact]
     public async Task A_restart_keeps_the_same_run_and_does_not_ask_twice()
     {
-        // a station nobody else uses, so this is a new live run each time the test runs
-        var journey = Make.Journey with { HomeStation = "T" + Guid.NewGuid().ToString("N")[..12] };
+        var journey = Make.NewJourney();
         var first = await db.Database.StartRunAsync("LIVE", journey, Make.Day);
         await PlayAsync(first, "07:40", Late, Late, Late);
 
@@ -114,6 +114,7 @@ public class MorningTests(TestDatabase db) : IClassFixture<TestDatabase>
             var raw = Make.Check($"07:{minute}", Late);
             await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => NewChecker(run).RunAsync(raw)));
         }
+
         Assert.Equal(1, await DecisionsAsync(run));
     }
 

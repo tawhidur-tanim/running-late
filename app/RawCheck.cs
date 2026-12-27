@@ -39,6 +39,23 @@ public record RawCheck(
         File.Move(path + ".part", path, overwrite: true);
     }
 
+    // a replay is one journey on one day
+    public static List<RawCheck> LoadReplay(string folder)
+    {
+        var checks = LoadFolder(folder);
+        if (checks.Count == 0)
+            throw new InvalidDataException($"No saved checks in {folder}.");
+
+        var first = checks[0];
+        if (checks.Any(c => c.Journey != first.Journey || London.Day(c.At) != London.Day(first.At)))
+            throw new InvalidDataException("A replay needs one journey on one day.");
+
+        return checks;
+    }
+
+    public static string LabelFor(List<RawCheck> checks) =>
+        checks.All(c => c.IsUntouched) ? "REPLAY" : "EDITED FOR TESTING";
+
     public static List<RawCheck> LoadFolder(string folder)
     {
         var checks = new List<RawCheck>();
@@ -53,12 +70,14 @@ public record RawCheck(
             {
                 throw new InvalidDataException($"{path} can't be read: {ex.Message}");
             }
+
             if (check is null || check.Journey is null || check.Home is null || check.Work is null
                 || check.Status is null || check.OtherRoutes is null)
                 throw new InvalidDataException($"{path} is not a saved check.");
             check.Journey.Validate();
             checks.Add(check with { At = check.At.ToUniversalTime() });
         }
+
         return checks.OrderBy(c => c.At).ToList();
     }
 }

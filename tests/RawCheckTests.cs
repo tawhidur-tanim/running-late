@@ -15,11 +15,11 @@ public class RawCheckTests
             Make.Check("08:00", ("a", "08:23", "08:38")).Save(folder);
             var checks = RawCheck.LoadFolder(folder);
             Assert.Equal(Make.At("08:00"), checks[0].At);
-            Assert.Equal("REPLAY", ReplayRun.LabelFor(checks));
+            Assert.Equal("REPLAY", RawCheck.LabelFor(checks));
 
             var file = Directory.GetFiles(folder)[0];
             File.WriteAllText(file, File.ReadAllText(file).Replace("08:38", "09:38"));
-            Assert.Equal("EDITED FOR TESTING", ReplayRun.LabelFor(RawCheck.LoadFolder(folder)));
+            Assert.Equal("EDITED FOR TESTING", RawCheck.LabelFor(RawCheck.LoadFolder(folder)));
         }
         finally
         {
@@ -69,10 +69,13 @@ public class RawCheckTests
             var path = request.RequestUri!.AbsolutePath;
             if (path.Contains(Make.Journey.HomeStation + "/Arrivals"))
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
+
             if (path.Contains("/Arrivals"))
                 await Task.Delay(Timeout.Infinite, stop);
+
             if (path.Contains("/Status"))
                 return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+
             throw new HttpRequestException("no network");
         }
     }
