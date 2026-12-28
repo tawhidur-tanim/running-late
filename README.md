@@ -14,6 +14,7 @@ sqlcmd -S localhost -E -b -I -d running_late -i sql/02_checks.sql
 sqlcmd -S localhost -E -b -I -d running_late -i sql/03_decisions.sql
 sqlcmd -S localhost -E -b -I -d running_late -i sql/04_emails.sql
 sqlcmd -S localhost -E -b -I -d running_late -i sql/05_change.sql
+sqlcmd -S localhost -E -b -I -d running_late -i sql/06_report.sql
 copy settings.example.json settings.json
 dotnet run --project app -- check
 ```
@@ -68,6 +69,10 @@ Add the change to the journey in the settings:
 The direction can be TfL's `inbound` or `outbound`, or the one on the platform signs, like `northbound`. If the journey ends at the last stop of the line, use `inbound` or `outbound`, because the platform there is named for the way back.
 
 It needs live times for both trains. TfL often shows the first train at the change station only 20 to 30 minutes ahead, and until then this says it doesn't know.
+
+## The report
+
+`power-bi/RunningLate.pbip` opens in Power BI Desktop. Press Refresh to load the data from SQL Server. It shows minutes lost, the worst journeys, how far off the first estimate was and the emails sent, which stays at 0 until the flow is here. Live journeys and replays are never added together, and it opens on the live ones.
 
 ## Tests
 

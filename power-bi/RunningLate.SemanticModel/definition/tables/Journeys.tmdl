@@ -1,0 +1,84 @@
+/// One row per journey that was followed to the end.
+table Journeys
+
+	/// Says which kind of data the page is showing. Live and replayed journeys are never added together.
+	measure Showing =
+			VAR Total = COUNTROWS ( Journeys )
+			VAR Days = DISTINCTCOUNT ( Journeys[Day] )
+			RETURN
+			    SWITCH (
+			        SELECTEDVALUE ( Journeys[Data] ),
+			        "Live", "Live trains: " & Total & IF ( Total = 1, " journey", " journeys" ) & " on " & Days & IF ( Days = 1, " day", " days" ),
+			        "Replay or test", "REPLAYS AND TESTS, NOT REAL DAYS: " & Total & IF ( Total = 1, " run", " runs" ),
+			        IF ( Total > 0, "Choose live, or replay and test", "No finished journeys to show" )
+			    )
+
+	measure 'Live Days' = IF ( SELECTEDVALUE ( Journeys[Data] ) = "Live", DISTINCTCOUNT ( Journeys[Day] ), 0 )
+		formatString: 0
+
+	/// Minutes after the time needed at work, using the last estimate before arriving.
+	measure 'Minutes Lost' = IF ( CALCULATE ( HASONEVALUE ( Journeys[Data] ), ALLSELECTED ( Journeys ) ), SUM ( Journeys[Late] ) )
+		formatString: #,##0
+
+	/// How far the first estimate was from the last one, either way.
+	measure 'First Estimate Off By' = IF ( HASONEVALUE ( Journeys[Data] ), AVERAGEX ( Journeys, ABS ( Journeys[Moved] ) ) )
+		formatString: 0.0
+
+	/// Above zero means later than the first estimate.
+	measure 'Last Minus First' = IF ( CALCULATE ( HASONEVALUE ( Journeys[Data] ), ALLSELECTED ( Journeys ) ), SUM ( Journeys[Moved] ) )
+		formatString: 0
+
+	/// Emails where send was pressed.
+	measure 'Emails Sent' = IF ( HASONEVALUE ( Journeys[Data] ), SUM ( Journeys[Emails] ) + 0 )
+		formatString: 0
+
+	column Run
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Run
+
+	column Day
+		dataType: dateTime
+		formatString: d mmm yyyy
+		summarizeBy: none
+		sourceColumn: Day
+
+	column Journey
+		dataType: string
+		sortByColumn: Run
+		summarizeBy: none
+		sourceColumn: Journey
+
+	column Data
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Data
+
+	column Late
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Late
+
+	column Moved
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Moved
+
+	column Emails
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Emails
+
+	partition Journeys = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Server, "running_late"),
+				    View = Source{[Schema = "dbo", Item = "report_journey"]}[Data],
+				    Renamed = Table.RenameColumns(View, {{"run_id", "Run"}, {"journey_date", "Day"}, {"journey_name", "Journey"}, {"data_kind", "Data"}, {"minutes_lost", "Late"}, {"estimate_moved", "Moved"}, {"emails_sent", "Emails"}})
+				in
+				    Renamed

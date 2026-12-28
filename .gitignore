@@ -9,3 +9,6 @@ raw/
 work/
 *.ics
 !/tests/meetings.ics
+**/.pbi/
+*.pbix
+*.abf
