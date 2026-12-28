@@ -1,0 +1,84 @@
+# One C# check a minute, until I have arrived
+SET FailedInARow TO 0
+SET LastDecision TO 0
+SET BoardId TO 0
+SET LastText TO $'''The checks have stopped.'''
+
+# a board left open by an earlier run would show the wrong morning
+IF (System.IfProcess.ProcessIsRunning ProcessName: $'''RunningLate''') THEN
+    System.TerminateProcess.TerminateProcessByName ProcessName: $'''RunningLate'''
+    ON ERROR
+        SET BoardId TO 0
+    END
+END
+
+BLOCK OpenBoard
+ON BLOCK ERROR
+    SET LastText TO $'''The checks have stopped, and the board did not open.'''
+END
+    System.RunApplication.RunApplication ApplicationPath: Program CommandLineArguments: $'''board %Mode%''' WorkingDirectory: Folder WindowStyle: System.ProcessWindowStyle.Hidden ProcessId=> BoardId
+    WAIT 3
+    System.RunApplication.RunApplication ApplicationPath: $'''C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe''' CommandLineArguments: $'''--app=http://localhost:5077''' WorkingDirectory: Folder WindowStyle: System.ProcessWindowStyle.Normal ProcessId=> BrowserId
+END
+
+# the limit is only there so this can never run all day
+LOOP Number FROM 1 TO 400 STEP 1
+    SET Arguments TO $'''check %Mode% --number %Number%'''
+    CALL Run
+
+    IF Failed = True THEN
+        # a replay with a missing check would give a different answer
+        IF Mode <> $'''''' THEN
+            SET LastText TO $'''A check failed, so the replay has stopped. Start it again.'''
+            EXIT LOOP
+        END
+
+        SET FailedInARow TO FailedInARow + 1
+
+        IF FailedInARow = 5 THEN
+            SET LastText TO $'''The check failed five times in a row, so this has stopped.'''
+            EXIT LOOP
+        END
+
+        WAIT 30
+        NEXT LOOP
+    END
+
+    SET FailedInARow TO 0
+    SET Pause TO State.pause
+
+    IF State.decision > LastDecision THEN
+        SET LastDecision TO State.decision
+        CALL Proof
+    END
+
+    # sending takes a while, so the next check comes straight after
+    IF State.send = True THEN
+        CALL Email
+
+        IF CanSend = 1 THEN
+            SET Pause TO 1
+        END
+    END
+
+    IF State.finished = True THEN
+        SET LastText TO State.text
+        EXIT LOOP
+    END
+
+    WAIT Pause
+END
+
+Display.ShowMessageDialog.ShowMessageWithTimeout Title: $'''Running late''' Message: LastText Timeout: 120 Icon: Display.Icon.Information Buttons: Display.Buttons.OK DefaultButton: Display.DefaultButton.Button1 IsTopMost: True ButtonPressed=> Button
+
+UIAutomation.CloseWindow.CloseByTitleClass Title: $'''Running Late''' Class: $'''Chrome_WidgetWin_1'''
+ON ERROR
+    SET LastDecision TO 0
+END
+
+IF BoardId > 0 THEN
+    System.TerminateProcess.TerminateProcessByName ProcessName: $'''RunningLate'''
+    ON ERROR
+        SET BoardId TO 0
+    END
+END

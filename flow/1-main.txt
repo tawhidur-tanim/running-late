@@ -1,0 +1,25 @@
+# Running Late. Change this to the folder the project is in
+SET Folder TO $'''C:\\running-late'''
+SET Program TO $'''%Folder%\\publish\\RunningLate.exe'''
+SET StateFile TO $'''%Folder%\\work\\state.json'''
+SET Sql TO $'''Provider=MSOLEDBSQL;Server=localhost;Database=running_late;Integrated Security=SSPI;'''
+SET Mode TO $''''''
+
+IF (File.IfFile.DoesNotExist File: Program) THEN
+    EXIT Code: 1 ErrorMessage: $'''Cannot find %Program%. Check the folder at the top of Main.'''
+END
+
+SET Choices TO [$'''Start my morning''', $'''Replay the demo''', $'''Replay the demo and send a test email''']
+Display.SelectFromListDialog.SelectFromList List: Choices IsTopMost: True AllowEmpty: False Message: $'''What do you want to do?''' Title: $'''Running late''' SelectedItem=> Choice SelectedIndex=> ChoiceIndex ButtonPressed=> Button
+
+IF Button = $'''OK''' THEN
+    IF Choice = $'''Replay the demo''' THEN
+        SET Mode TO $'''--replay raw/demo'''
+    END
+
+    IF Choice = $'''Replay the demo and send a test email''' THEN
+        SET Mode TO $'''--replay raw/demo --send-test'''
+    END
+
+    CALL Morning
+END

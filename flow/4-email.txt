@@ -1,0 +1,111 @@
+# Sends the email for this delay. SQL Server only lets each one start once
+SET CanSend TO 0
+SET SendResult TO $'''not sent'''
+
+BLOCK StartSend
+ON BLOCK ERROR
+    SET CanSend TO 0
+END
+    Database.ExecuteSqlStatement.ConnectAndExecute ConnectionString: Sql Statement: $'''exec dbo.start_send @id = %State.decision%''' Timeout: 30 Result=> Started
+    SET CanSend TO Started[0]['ok']
+END
+
+IF CanSend = 1 THEN
+    BLOCK SendEmail
+    ON BLOCK ERROR
+        SET SendResult TO $'''not sent'''
+    END
+        SET OldDraft TO False
+        SET MailFound TO False
+
+        # a closed Outlook needs time to open, or its main window gets in the way
+        IF (System.IfProcess.ProcessIsNotRunning ProcessName: $'''olk''') THEN
+            System.RunApplication.RunApplication ApplicationPath: $'''C:\\Windows\\explorer.exe''' CommandLineArguments: $'''shell:AppsFolder\\Microsoft.OutlookForWindows_8wekyb3d8bbwe!Microsoft.OutlookforWindows''' WorkingDirectory: Folder WindowStyle: System.ProcessWindowStyle.Normal ProcessId=> OutlookId
+            WAIT 20
+        END
+
+        # an old draft with the same subject could be sent by mistake
+        IF (UIAutomation.IfWindow.IsOpenByTitleClass InstantCheck: True Title: State.subject Class: $'''''') THEN
+            SET OldDraft TO True
+        END
+
+        IF OldDraft = False THEN
+            # the board would stay in front of the new email
+            UIAutomation.SetWindowState.SetStateByTitleClass State: UIAutomation.WindowState.Minimized Title: $'''Running Late''' Class: $'''Chrome_WidgetWin_1'''
+            ON ERROR
+                SET FrontTitle TO $''''''
+            END
+
+            System.RunApplication.RunApplication ApplicationPath: $'''C:\\Windows\\explorer.exe''' CommandLineArguments: $'''"%State.link%"''' WorkingDirectory: Folder WindowStyle: System.ProcessWindowStyle.Normal ProcessId=> MailId
+
+            # up to 30 seconds for the new email to come to the front. its title is the subject
+            LOOP Attempt FROM 1 TO 15 STEP 1
+                WAIT 2
+                SET FrontTitle TO $''''''
+
+                UIAutomation.GetWindow.GetForegroundWindow WindowTitle=> FrontTitle WindowInstance=> MailWindow
+                ON ERROR
+                    SET FrontTitle TO $''''''
+                END
+
+                IF FrontTitle = State.subject THEN
+                    SET MailFound TO True
+                    EXIT LOOP
+                END
+
+                # Windows usually allows the focus while Alt is held down
+                IF (UIAutomation.IfWindow.IsOpenByTitleClass InstantCheck: True Title: State.subject Class: $'''Outlook Host''') THEN
+                    MouseAndKeyboard.PressReleaseKey.PressKey Control: False Alt: True Shift: False Win: False
+                    ON ERROR
+                        SET FrontTitle TO $''''''
+                    END
+
+                    UIAutomation.FocusWindow.FocusByTitleClass Title: State.subject Class: $'''Outlook Host'''
+                    ON ERROR
+                        SET FrontTitle TO $''''''
+                    END
+
+                    MouseAndKeyboard.PressReleaseKey.ReleaseKey Shift: False Win: False Alt: True Control: False
+                    ON ERROR
+                        SET FrontTitle TO $''''''
+                    END
+                END
+            END
+        END
+
+        # check again after giving Outlook a moment, in case I clicked on something else
+        IF MailFound = True THEN
+            WAIT 2
+            UIAutomation.GetWindow.GetForegroundWindow WindowTitle=> FrontTitle WindowInstance=> MailWindow
+
+            IF FrontTitle <> State.subject THEN
+                SET MailFound TO False
+            END
+        END
+
+        IF MailFound = True THEN
+            MouseAndKeyboard.SendKeys.FocusAndSendKeysByInstanceOrHandle WindowInstance: MailWindow TextToSend: $'''{Control}({Return})''' DelayBetweenKeystrokes: 10 SendTextAsHardwareKeys: False
+
+            # the window closes when Outlook takes the email
+            LOOP Attempt FROM 1 TO 15 STEP 1
+                WAIT 1
+
+                IF (UIAutomation.IfWindow.IsNotOpenByInstanceOrHandle WindowInstance: MailWindow InstantCheck: True) THEN
+                    SET SendResult TO $'''send pressed'''
+                    EXIT LOOP
+                END
+            END
+        END
+    END
+
+    Database.ExecuteSqlStatement.ConnectAndExecute ConnectionString: Sql Statement: $'''exec dbo.save_send @id = %State.decision%, @result = \'%SendResult%\'''' Timeout: 30 Result=> Saved
+    ON ERROR
+        SET CanSend TO 0
+    END
+
+    # the board comes back whatever happened above
+    UIAutomation.SetWindowState.SetStateByTitleClass State: UIAutomation.WindowState.Restored Title: $'''Running Late''' Class: $'''Chrome_WidgetWin_1'''
+    ON ERROR
+        SET FrontTitle TO $''''''
+    END
+END

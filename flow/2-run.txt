@@ -1,0 +1,26 @@
+# Runs the C# program with Arguments and reads its answer into State
+SET Failed TO False
+SET Result TO 1
+
+System.RunApplication.RunApplicationAndWaitToComplete ApplicationPath: Program CommandLineArguments: Arguments WorkingDirectory: Folder WindowStyle: System.ProcessWindowStyle.Hidden Timeout: 60 ProcessId=> ProgramId ExitCode=> Result
+ON ERROR
+    SET Failed TO True
+END
+
+IF Result <> 0 THEN
+    SET Failed TO True
+END
+
+IF Failed = False THEN
+    File.ReadTextFromFile.ReadText File: StateFile Encoding: File.TextFileEncoding.UTF8 Content=> StateText
+    ON ERROR
+        SET Failed TO True
+    END
+END
+
+IF Failed = False THEN
+    Variables.ConvertJsonToCustomObject Json: StateText CustomObject=> State
+    ON ERROR
+        SET Failed TO True
+    END
+END

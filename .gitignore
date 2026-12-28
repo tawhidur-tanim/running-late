@@ -7,6 +7,8 @@ obj/
 !/settings.example.json
 raw/
 work/
+proof/
+publish/
 *.ics
 !/tests/meetings.ics
 **/.pbi/

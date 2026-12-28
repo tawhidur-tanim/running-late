@@ -1,0 +1,20 @@
+# A picture of the board when a delay is confirmed
+BLOCK SavePicture
+ON BLOCK ERROR
+    SET FrontTitle TO $''''''
+END
+    IF (Folder.IfFolderExists.DoesNotExist Path: $'''%Folder%\\proof''') THEN
+        Folder.Create FolderPath: Folder FolderName: $'''proof''' Folder=> ProofFolder
+    END
+
+    UIAutomation.FocusWindow.FocusByTitleClass Title: $'''Running Late''' Class: $'''Chrome_WidgetWin_1'''
+    WAIT 1
+    UIAutomation.GetWindow.GetForegroundWindow WindowTitle=> FrontTitle WindowInstance=> BoardWindow
+
+    # without the board in front, this would photograph whatever I had open
+    IF FrontTitle = $'''Running Late''' THEN
+        DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> Now
+        Text.ConvertDateTimeToText.FromCustomDateTime DateTime: Now CustomFormat: $'''yyyy-MM-dd-HHmmss''' Result=> Stamp
+        Workstation.TakeScreenshot.TakeScreenshotOfForegroundWindowAndSaveToFile File: $'''%Folder%\\proof\\%Stamp%.png''' ImageFormat: System.ImageFormat.Png
+    END
+END
