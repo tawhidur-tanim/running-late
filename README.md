@@ -4,6 +4,10 @@ When my usual train is delayed, this works out when I will really get to work, l
 
 A Power Automate flow runs the morning. Every minute it starts a small C# program, which reads live trains from TfL and decides what to do. SQL Server keeps every check, decision and email. A page on this PC shows what is happening.
 
+![The board in the demo, showing 11 minutes late](images/board.png)
+
+This is from the picture the flow saved in the demo, just before it sent the test email. The train times are real, recorded on 27 December. I only changed the time I was needed at work, to make it late. No other route is shown because it stops looking once I'm on the train.
+
 ## Setting it up
 
 You need Windows, Power Automate for desktop, the new Outlook as the default email app, SQL Server 2019 or later, `sqlcmd` and the .NET 9 SDK. TfL doesn't need a key for this. In PowerShell:
