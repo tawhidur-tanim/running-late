@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Running Late</title>
+<style>
+  body { margin: 0; background: #111; color: #ffb000; font: 24px Consolas, monospace; }
+  main { max-width: 1000px; margin: 0 auto; padding: 28px; }
+  header { display: flex; justify-content: space-between; border-bottom: 2px solid #444; padding-bottom: 14px; }
+  h1 { font-size: 30px; margin: 0; }
+  small { color: #aaa; font-size: 17px; }
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+  th { text-align: left; color: #aaa; font-size: 17px; font-weight: normal; }
+  td { font-size: 38px; padding: 6px 0; }
+  p { margin: 14px 0; line-height: 1.35; }
+  p small { display: block; }
+  .late { color: #ff5c4d; }
+  .ok { color: #7ddc6f; }
+  .box { display: inline-block; border: 2px solid #555; width: 38px; text-align: center; margin-right: 6px; }
+  .box.late { border-color: #ff5c4d; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1 id="route"></h1><small id="needed"></small></div>
+    <div><h1 id="time"></h1><small id="label"></small></div>
+  </header>
+  <table>
+    <tr><th>Train</th><th>At work, first check</th><th>At work now</th><th></th></tr>
+    <tr><td id="train"></td><td id="first"></td><td id="now"></td><td id="late"></td></tr>
+  </table>
+  <p><small>Status</small><span id="note"></span></p>
+  <p><small>Late checks in a row</small><span class="box">1</span><span class="box">2</span><span class="box">3</span></p>
+  <p><small>Best other route</small><span id="other"></span></p>
+  <p><small>Decision</small><span id="decision"></span></p>
+  <p><small>Email</small><span id="message"></span></p>
+</main>
+<script>
+const put = (id, text) => document.getElementById(id).textContent = text ?? '--';
+
+function lateText(s) {
+  if (s.lateMinutes === null) return '';
+  return s.lateMinutes > 0 ? s.lateMinutes + ' min late' : 'On time';
+}
+
+function statusText(s) {
+  if (!s.checked) return 'Waiting for the first check';
+  if (s.unknown) return "I don't know. " + s.note;
+  return s.note + '. Line: ' + (s.line ?? 'unknown');
+}
+
+function decisionText(s) {
+  if (s.decision) return s.decision;
+  if (!s.checked || s.unknown) return 'None yet';
+  return s.lateChecks ? 'Late, checking again' : 'Nothing to do';
+}
+
+function messageText(s) {
+  if (!s.decision) return 'None';
+  if (!s.hasMessage) return 'Not needed';
+  if (s.email === 'send pressed') return 'Send pressed';
+  if (s.email === 'not sent') return 'Not confirmed as sent. Check your sent emails';
+  if (s.email === 'started') return 'Opening the email';
+  return 'Written, not sent';
+}
+
+function show(s) {
+  put('route', s.from + ' to ' + s.to);
+  put('needed', 'Needed at work ' + s.needed);
+  put('label', s.label);
+  put('time', s.checked);
+  put('train', s.train);
+  put('first', s.first);
+  put('now', s.now);
+  put('late', lateText(s));
+  put('note', statusText(s));
+  put('other', s.otherRoute ? s.otherRoute + ', at work ' + s.otherArrives : 'None');
+  put('decision', decisionText(s));
+  put('message', messageText(s));
+  document.getElementById('late').className = s.lateMinutes > 0 ? 'late' : 'ok';
+
+  const boxes = document.querySelectorAll('.box');
+
+  for (let i = 0; i < boxes.length; i++) {
+    boxes[i].className = i < s.lateChecks ? 'box late' : 'box';
+  }
+}
+
+async function refresh() {
+  try {
+    const answer = await fetch('/state');
+    if (!answer.ok) throw new Error();
+    show(await answer.json());
+  } catch {
+    put('label', 'No data right now');
+  }
+  setTimeout(refresh, 500);
+}
+refresh();
+</script>
+</body>
+</html>

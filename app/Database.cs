@@ -152,7 +152,7 @@ public class Database(string connectionString)
         await using var connection = await OpenAsync();
         await using var command = new SqlCommand("""
             select c.checked_at_utc, c.outcome, c.arrive_at_utc, c.late_minutes, r.route, r.arrive_at_utc,
-                c.line_status, c.note
+                c.board_at_utc, c.line_status, c.note
             from (select top (@count) * from dbo.journey_check where run_id = @run_id order by checked_at_utc desc) c
             left join dbo.other_route r on r.check_id = c.check_id
             order by c.checked_at_utc desc, r.route_no;
@@ -171,8 +171,9 @@ public class Database(string connectionString)
                 {
                     ArriveAt = reader.IsDBNull(2) ? null : Utc(reader, 2),
                     LateMinutes = reader.IsDBNull(3) ? null : reader.GetInt32(3),
-                    LineStatus = reader.IsDBNull(6) ? null : reader.GetString(6),
-                    Note = reader.IsDBNull(7) ? null : reader.GetString(7)
+                    BoardAt = reader.IsDBNull(6) ? null : Utc(reader, 6),
+                    LineStatus = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    Note = reader.IsDBNull(8) ? null : reader.GetString(8)
                 });
 
             if (!reader.IsDBNull(4))
@@ -269,6 +270,23 @@ public class Database(string connectionString)
         catch (SqlException ex) when (IsDuplicate(ex))
         {
         }
+    }
+
+    public async Task<DateTime?> FirstArrivalAsync(int runId)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new SqlCommand("""
+            select top (1) arrive_at_utc from dbo.journey_check
+            where run_id = @run_id and outcome = 'known'
+            order by checked_at_utc;
+            """, connection);
+        Add(command, "@run_id", SqlDbType.Int, runId);
+
+        var time = await command.ExecuteScalarAsync() as DateTime?;
+        if (time is null)
+            return null;
+
+        return DateTime.SpecifyKind(time.Value, DateTimeKind.Utc);
     }
 
     private async Task<SqlConnection> OpenAsync()

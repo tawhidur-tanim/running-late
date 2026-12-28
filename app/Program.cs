@@ -6,7 +6,10 @@ const string Usage = """
     check --replay <folder> --number <n>   one check from a saved morning
     Add --send-test to a replay to prepare a test email.
 
-    Both can take --settings <file>. The default is settings.json.
+    board                                  show the live run in a browser
+    board --replay <folder>                show the replay of that morning
+
+    All of them can take --settings <file>. The default is settings.json.
     """;
 
 string? Option(string name)
@@ -35,6 +38,10 @@ try
             if (state.Send)
                 Console.WriteLine($"Email ready: {state.Subject}");
 
+            return 0;
+
+        case "board":
+            await ShowBoardAsync(Settings.Load(path), replay);
             return 0;
 
         default:
@@ -68,4 +75,25 @@ async Task<State> CheckAsync(Settings settings, string? folder)
     var meetings = string.IsNullOrEmpty(settings.Calendar) ? null : new Meetings(calendar, settings.Calendar);
 
     return await morning.CheckAsync(tfl, meetings, "raw", DateTime.UtcNow, limit.Token);
+}
+
+async Task ShowBoardAsync(Settings settings, string? folder)
+{
+    var journey = settings.Journey;
+    DateOnly? day = null;
+    var label = "LIVE";
+
+    if (folder is not null)
+    {
+        var checks = RawCheck.LoadReplay(folder);
+        journey = checks[0].Journey;
+        day = London.Day(checks[0].At);
+        label = RawCheck.LabelFor(checks);
+    }
+
+    var board = new Board(new Database(settings.Database), journey, day, label);
+    await using var app = board.Build();
+
+    Console.WriteLine($"Board: {Board.Address}");
+    await app.RunAsync();
 }

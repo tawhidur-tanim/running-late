@@ -20,6 +20,7 @@ public static class DelayRules
     public const int InARow = 3;
 
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Gap = TimeSpan.FromSeconds(90);
 
     // recent is the newest checks of this run, newest first
     public static Decision? Decide(Journey journey, Email email, List<Check> recent, LastDecision? last)
@@ -32,7 +33,7 @@ public static class DelayRules
         // a missed minute or an "i don't know" breaks the row
         for (var i = 1; i < checks.Count; i++)
         {
-            if (checks[i - 1].At - checks[i].At > TimeSpan.FromSeconds(90))
+            if (checks[i - 1].At - checks[i].At > Gap)
                 return null;
         }
 
@@ -82,6 +83,22 @@ public static class DelayRules
             return other;
 
         return usual;
+    }
+
+    // for the board, with the same gap as above
+    public static int LateInARow(Journey journey, List<Check> recent)
+    {
+        var count = 0;
+        foreach (var check in recent)
+        {
+            var missed = count > 0 && recent[count - 1].At - check.At > Gap;
+            if (missed || !IsLate(journey, check))
+                break;
+
+            count++;
+        }
+
+        return count;
     }
 
     private static bool IsLate(Journey journey, Check check)

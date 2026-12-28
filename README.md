@@ -2,7 +2,7 @@
 
 When my usual train is delayed, this works out when I will really get to work, looks for a quicker route and writes the email to work.
 
-A small C# program reads live trains from TfL and decides what to do, one check at a time. SQL Server keeps every check, decision and email. The Power Automate flow that runs it every minute and sends the email is not here yet.
+A small C# program reads live trains from TfL and decides what to do, one check at a time. SQL Server keeps every check, decision and email. A page on this PC shows what is happening. The Power Automate flow that runs it every minute and sends the email is not here yet.
 
 ## Setting it up
 
@@ -22,6 +22,8 @@ Put the stations, times and email address in `settings.json`, which git ignores.
 
 Each check writes its answer to `work/state.json`, with the email if there is one to send. Each route can have one email and one update in a morning, and SQL Server makes sure a restart never starts the same one twice. With no address in the settings, there is no email.
 
+`dotnet run --project app -- board` shows the live run at `http://localhost:5077`.
+
 ## Trying it with an old morning
 
 Each live check is saved to a file in `raw`. Copy a morning to `raw/demo` to run it again, one check at a time:
@@ -31,7 +33,7 @@ $count = (Get-ChildItem raw/demo/*.json).Count
 1..$count | ForEach-Object { dotnet run --project app -- check --replay raw/demo --number $_ }
 ```
 
-A replay only prepares an email with `--send-test`, and its subject starts with `Test:`.
+A replay only prepares an email with `--send-test`, and its subject starts with `Test:`. The board takes `--replay` too.
 
 Each answer starts with `LIVE`, `REPLAY` or `EDITED FOR TESTING`. The last one means a saved file was changed.
 
@@ -47,7 +49,7 @@ A train has the same number at both stations, so the arrival time is TfL's own l
 
 If the line is closed and TfL has no other route, there is no arrival time to give, so there is no email.
 
-It assumes I left home on time and took the usual train. If another route is quicker, it says so, but it can't follow me there. TfL's planner showed live delays for the Tube and National Rail when I checked, but I haven't seen it do that for buses or the DLR.
+It assumes I left home on time and took the usual train. If another route is quicker, the board says so, but it can't follow me there. TfL's planner showed live delays for the Tube and National Rail when I checked, but I haven't seen it do that for buses or the DLR.
 
 ## A journey with one change
 
